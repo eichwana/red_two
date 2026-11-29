@@ -19,6 +19,7 @@
 #include "../mods.h"
 #include "../achievements.h"
 #include "../runtime.h"
+#include "../save_sync.h"
 #include "../settings.h"
 #include "gx_fifo.h"
 #include "musyx_dsp.h"
@@ -596,9 +597,12 @@ void cardMarkDirty(MemCard& m, u32 lo, u32 hi) {
 void cardFlush(MemCard& m) {
     if (m.dirtyLo >= m.dirtyHi || m.path.empty() || m.detached) return;
     if (!m.file) m.file = fopen(m.path.c_str(), "r+b");
-    if (m.file && fseek(m.file, long(m.dirtyLo), SEEK_SET) == 0 &&
-        fwrite(m.data.data() + m.dirtyLo, 1, m.dirtyHi - m.dirtyLo, m.file) == m.dirtyHi - m.dirtyLo &&
-        fflush(m.file) == 0) {
+    savesync::cardWriteBegin();  // (the save sync reads the file only between writes)
+    const bool written = m.file && fseek(m.file, long(m.dirtyLo), SEEK_SET) == 0 &&
+                         fwrite(m.data.data() + m.dirtyLo, 1, m.dirtyHi - m.dirtyLo, m.file) == m.dirtyHi - m.dirtyLo &&
+                         fflush(m.file) == 0;
+    savesync::cardWriteEnd();
+    if (written) {
         m.dirtyLo = ~0u;
         m.dirtyHi = 0;
     } else {

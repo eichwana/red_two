@@ -66,6 +66,7 @@ static long gettid() {  // (macOS has no gettid: the thread's system-wide id)
 #include "cpu_speed.h"
 #include "discord.h"
 #include "runtime.h"
+#include "save_sync.h"
 #include "update.h"
 #include "settings.h"
 #include "../common/disc_image.h"
@@ -288,6 +289,7 @@ bool callVoid(const char* name) {
 void quitToDesktop() {
     state::finishWrites();  // a save state still being written
     cardFlushNow();         // (written once a retrace: the last one's writes may be pending)
+    savesync::finish();     // and up to the save server, if one is set up (a few seconds at most)
     quit(0);
 }
 
@@ -1211,6 +1213,7 @@ int main(int argc, char** argv) {
     }
     mods::codesInit();  // cheat codes (codes.ini), applied every retrace
     rt::update::init();  // a newer release on GitHub? (setting check_updates; a worker thread)
+    rt::savesync::init();  // save sync with a recomp-saves server (only with save_server.json; a worker thread)
     rt::discord::init();  // Discord Rich Presence (setting discord_presence; a worker thread)
     rt::cpuspeed::init();  // SteamOS: full CPU speed while the game runs (setting full_cpu_speed)
     viSetRateHz(frameRateHz());  // (no window yet: the setting; gfx::init applies V-Sync's)
@@ -1269,6 +1272,7 @@ int main(int argc, char** argv) {
         restartGame();
     }
     audio::init();
+    savesync::beforeBoot();  // a card the server sent is in place before hwInit reads it
     hwInit();
     clockInit();  // the console's clock: the PC's local time (time of day in missions, issue #49)
     c.msr = 0x2032;  // FP, IR, DR, RI; interrupts off until the OS enables them

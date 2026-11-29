@@ -54,6 +54,7 @@
 #include "../update.h"
 #include "../gyro.h"
 #include "../runtime.h"
+#include "../save_sync.h"
 #include "../savestate.h"
 #include "../settings.h"
 
@@ -1075,6 +1076,55 @@ void updatePoll() {
     }
 }
 
+// --- save sync (save_sync.cpp): shown only when save_server.json set it up --------------------
+bool s_confirmKeepLocal = false, s_confirmUseServer = false;
+
+void wrappedText(const std::string& text, ImU32 col) {
+    ImGui::PushStyleColor(ImGuiCol_Text, vec(col));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+
+void saveSyncSection() {
+    using P = savesync::Phase;
+    const savesync::Status st = savesync::status();
+    if (st.phase == P::Off) return;
+    heading("SAVE SYNC");
+    switch (st.phase) {
+    case P::Conflict: {
+        wrappedText(st.text, kAmber);
+        infoRow("This device", st.localWhen.empty() ? std::string("its memory card") : "saved " + st.localWhen,
+                "The save on this device's memory card, with the time the game gave it.", kText);
+        std::string server = (st.serverDevice.empty() ? std::string("?") : st.serverDevice) + ", " + st.serverWhen;
+        if (!st.serverNote.empty()) server += ", " + st.serverNote;
+        infoRow("Server", server, "The newest save on the save server: the device that uploaded it, when, and the mission "
+                                  "it had played last.", kText);
+        if (confirmRow("Keep this device's", "UPLOAD THIS ONE", "PRESS AGAIN: UPLOAD", s_confirmKeepLocal,
+                       "This device's save goes to the server, and the other devices get it at their next start. The "
+                       "server keeps the other save in its history."))
+            savesync::keepLocal();
+        if (!st.booted) {
+            if (confirmRow("Use the server's", "DOWNLOAD IT", "PRESS AGAIN: DOWNLOAD", s_confirmUseServer,
+                           "The server's save replaces this device's memory card before the game starts. A copy of this "
+                           "device's card goes to saves/sync-backups first."))
+                savesync::useServer();
+        } else {
+            wrappedText("To play the server's save instead, go back to the launcher: it asks again there.", kDim);
+        }
+        break;
+    }
+    case P::Offline:  // (asked again by itself)
+    case P::Failed:
+        wrappedText(st.text, kAmber);
+        break;
+    default:  // checking, up to date, uploading, downloading
+        wrappedText(st.text, st.phase == P::Synced ? kText : kHolo);
+        break;
+    }
+}
+
 void pageGame(settings::Settings& s) {
     if (discBrowserShown()) {
         pageBrowse(s);
@@ -1085,6 +1135,7 @@ void pageGame(settings::Settings& s) {
         return;
     }
     updateSection();
+    saveSyncSection();
     heading("GAME");
     if (s_launcher) {
         if (buttonRow("Start game", discReady() ? "LAUNCH" : "CHOOSE THE DISC FIRST",

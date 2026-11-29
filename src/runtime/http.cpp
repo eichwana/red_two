@@ -76,7 +76,7 @@ Response fetch(const Request& r) {
                         : nullptr;
     if (req) {
         // (per step: each read may wait this long; redirects - GitHub's downloads - are followed)
-        WinHttpSetTimeouts(req, 10000, 10000, 20000, 30000);
+        WinHttpSetTimeouts(req, r.connectTimeoutSeconds * 1000, r.connectTimeoutSeconds * 1000, 20000, 30000);
         std::wstring headers;
         if (!r.post.empty())
             headers = L"Content-Type: " + widen(r.contentType.empty() ? "application/x-www-form-urlencoded" : r.contentType) + L"\r\n";
@@ -246,7 +246,7 @@ Response fetch(const Request& r) {
     c.easy_setopt(h, OPT_XFERINFODATA, &sink);
     c.easy_setopt(h, OPT_FOLLOWLOCATION, 1L);
     c.easy_setopt(h, OPT_NOSIGNAL, 1L);
-    c.easy_setopt(h, OPT_CONNECTTIMEOUT, 10L);
+    c.easy_setopt(h, OPT_CONNECTTIMEOUT, long(r.connectTimeoutSeconds));
     if (r.timeoutSeconds > 0) c.easy_setopt(h, OPT_TIMEOUT, long(r.timeoutSeconds));
     // (no total limit: a download stops only when nothing came for 30 s)
     c.easy_setopt(h, OPT_LOW_SPEED_LIMIT, 1L);
