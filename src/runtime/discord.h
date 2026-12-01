@@ -24,6 +24,7 @@ void gameFrame(Phase phase);
 // The level resource the game reads from the disc (main.cpp discNoteRead: lNN of lvlPackNN.dat):
 // 1-17 missions, 18-21 the hangars, 22 the front end
 void setLevel(int level);
+int level();  // the last one set (-1: none yet); save_sync.cpp notes the mission with each save
 
 // The mission a level resource holds ("Battle of Hoth"); "" when it is not one or not known
 const char* missionName(int level);

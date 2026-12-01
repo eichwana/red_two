@@ -485,6 +485,7 @@ void gameFrame(Phase phase) {
 }
 
 void setLevel(int level) { s_level = level; }
+int level() { return s_level.load(); }
 
 const char* invite() { return R2_DISCORD_INVITE; }
 
