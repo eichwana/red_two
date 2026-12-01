@@ -542,7 +542,7 @@ std::string discProblem(const std::string& path, std::string* what) {
     if (path.empty()) return "No disc image chosen.";
     std::string err;
     const auto img = disc::open(path, err);
-    if (!img) return "Cannot read it as a disc image (.iso, .gcm, .rvz or .wia): " + err;
+    if (!img) return "Cannot read it as a disc image (.iso, .gcm, .ciso, .rvz or .wia): " + err;
     u8 hdr[0x60] = {};
     if (!img->read(0, hdr, sizeof hdr)) return "Cannot read it: the file is too short or damaged.";
     // (the GameCube disc magic word at 0x1C)
@@ -1050,7 +1050,7 @@ static void logSessionHeader(int argc, char** argv) {
 #endif
 
 // The disc image when none was given (--disc): the usual names in the working folder and
-// orig/, then every .iso / .gcm / .rvz / .wia in the folders a player keeps it in - this
+// orig/, then every .iso / .gcm / .ciso / .rvz / .wia in the folders a player keeps it in - this
 // program's, the AppImage's, the user data folder (%APPDATA%\Red Two, ~/.local/share/Red Two),
 // and on Linux EmuDeck's (~/Emulation/roms/gc) - whose disc ID is GSWE64.
 static std::string findDisc() {
@@ -1082,7 +1082,7 @@ static std::string findDisc() {
             if (ec) break;
             std::string ext = it->path().extension().string();
             for (auto& c : ext) c = char(tolower(static_cast<unsigned char>(c)));
-            if (ext != ".iso" && ext != ".gcm" && ext != ".rvz" && ext != ".wia") continue;
+            if (ext != ".iso" && ext != ".gcm" && ext != ".ciso" && ext != ".rvz" && ext != ".wia") continue;
             const std::u8string u8 = it->path().u8string();
             const std::string path(u8.begin(), u8.end());
             std::string err;
@@ -1120,7 +1120,7 @@ static std::string androidDisc() {
                 if (asked)
                     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Red Two",
                                              "That file is not Star Wars: Rogue Squadron II - Rogue Leader (USA, GSWE64, revision 0). "
-                                             "Choose your disc image (.iso, .gcm, .rvz or .wia).",
+                                             "Choose your disc image (.iso, .gcm, .ciso, .rvz or .wia).",
                                              nullptr);
             } else {
                 logf("disc", "cannot open %s (moved or deleted?)", uri.c_str());
@@ -1129,7 +1129,7 @@ static std::string androidDisc() {
         if (!asked)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Red Two",
                                      "Red Two needs your own disc image of Star Wars: Rogue Squadron II - Rogue Leader (USA, GSWE64) "
-                                     "as .iso, .gcm, .rvz or .wia.\n\nChoose it on the next screen; Red Two remembers it.",
+                                     "as .iso, .gcm, .ciso, .rvz or .wia.\n\nChoose it on the next screen; Red Two remembers it.",
                                      nullptr);
         asked = true;
         uri = rt::android::callString("pickDisc");

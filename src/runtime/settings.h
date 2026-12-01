@@ -8,17 +8,17 @@
 namespace rt::settings {
 
 enum class Resolution : int { Window = 0, X1, X2, X3, X4K, Count };  // internal (EFB) resolution
-// settings.ini keeps the numbers of the old list: 0 4:3, 1 16:9, 2 16:10, 3 21:9, 4 (was 32:9:
-// now 21:9), 5 match the window
-enum class Aspect : int { R4_3 = 0, R16_9, R16_10, R21_9, Window, Count };
+// settings.ini keeps the numbers of the old list: 0 4:3, 1 16:9, 2 16:10, 3 21:9, 4 32:9, 5 match
+// the window, 6 48:9 (three 16:9 screens side by side)
+enum class Aspect : int { R4_3 = 0, R16_9, R16_10, R21_9, R32_9, R48_9, Window, Count };
 // gyro aiming (gyro.cpp): when the controller's gyro steers. Held / Paused / Toggle use gyroButton.
 enum class GyroMode : int { Off = 0, Always, Held, Toggle, Paused, Count };
 
-// The widest aspect rendered (21:9); a wider window gets bars at the sides. Wider views make the
-// game's cameras cull for more of the world and it keeps more in its virtual memory, which ARAM
-// backs (1536 4 KiB slots): the Battle of Hoth intro at 32:9 needed 387+ slots more in its first
-// second and stopped with "FATAL VM ERROR: Out of ARAM memory"; at 21:9 its gameplay uses ~1014.
-inline constexpr float kMaxAspect = 64.f / 27.f;
+// The widest aspect rendered (52:9: three 16:9 screens with bezel correction, issue #43); a wider
+// window gets bars at the sides. Until 2026-11-30 it was 21:9: the Battle of Hoth intro at 32:9
+// stopped with "FATAL VM ERROR: Out of ARAM memory", which was the heightmap terrain's span table
+// overflowing (found the next day at 21:9 in the cockpit; hle_TerrainRows).
+inline constexpr float kMaxAspect = 52.f / 9.f;
 
 // The game's button prompts (gfx/button_icons.cpp): Auto shows PlayStation symbols while port 1's
 // controller is a PlayStation one, Switch letters with a Switch one and Xbox buttons otherwise;

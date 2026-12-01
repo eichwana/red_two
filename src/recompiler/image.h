@@ -31,8 +31,9 @@ struct Image {
             return false;
         }
         fclose(f);
-        // A disc image (ISO/GCM with the GameCube magic, or RVZ/WIA): take its main.dol.
-        const bool rvz = file.size() >= 4 && (!memcmp(file.data(), "RVZ\x01", 4) || !memcmp(file.data(), "WIA\x01", 4));
+        // A disc image (ISO/GCM with the GameCube magic, CISO or RVZ/WIA): take its main.dol.
+        const bool rvz = file.size() >= 4 && (!memcmp(file.data(), "RVZ\x01", 4) || !memcmp(file.data(), "WIA\x01", 4) ||
+                                              !memcmp(file.data(), "CISO", 4));
         const bool iso = file.size() > 0x440 && file[0x1C] == 0xC2 && file[0x1D] == 0x33 && file[0x1E] == 0x9F && file[0x1F] == 0x3D;
         if (rvz || iso) {
             std::string err, dol;

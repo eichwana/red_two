@@ -1187,14 +1187,16 @@ void pageDisplay(settings::Settings& s) {
         }
     }
     if (enumRow("Aspect ratio", s.aspect, settings::aspectName,
-                "Widescreen widens the 3D view and fills the screen in cutscenes. At most 21:9: a wider window "
-                "gets bars at the sides."))
+                "Widescreen widens the 3D view and fills the screen in cutscenes. Match window goes up to 52:9 "
+                "(three screens side by side); a wider window gets bars at the sides."))
         s_changed = s_display = true;
     if (toggleRow("Cinematic bars", s.cinemaBars,
                   "Widescreen: cutscenes, the opening crawl and the credits keep their 2.1:1 cinema frame with black bars "
                   "instead of filling the screen."))
         s_changed = s_display = true;
-    if (toggleRow("HUD at screen edges", s.hudEdges, "Widescreen: the flight HUD sits at the edges of the screen."))
+    if (toggleRow("HUD at screen edges", s.hudEdges,
+                  "Widescreen: the flight HUD sits at the edges of the screen (on three screens side by side, of the "
+                  "middle one)."))
         s_changed = true;
     if (toggleRow("Fill menu backgrounds", s.tileMenus,
                   "Widescreen: the menus' panel backgrounds repeat into the sides of the screen."))
@@ -1670,7 +1672,7 @@ void browseOpen(const std::string& dir) {
             if (s_browseMode != BrowseMode::Disc || !it->is_regular_file(e2)) continue;
             std::string ext = u8str(it->path().extension());
             for (auto& ch : ext) ch = char(tolower(static_cast<unsigned char>(ch)));
-            if (ext != ".iso" && ext != ".gcm" && ext != ".rvz" && ext != ".wia") continue;
+            if (ext != ".iso" && ext != ".gcm" && ext != ".ciso" && ext != ".rvz" && ext != ".wia") continue;
             BrowseEntry e{name, path};
             e.file = true;
             std::string what;
@@ -1855,7 +1857,7 @@ std::string s_dialogFile, s_dialogErrorText;
 
 void discDialogOpen() {
     if (s_dialogOpen) return;
-    static const SDL_DialogFileFilter filters[] = {{"GameCube disc images (.iso, .gcm, .rvz, .wia)", "iso;gcm;rvz;wia"},
+    static const SDL_DialogFileFilter filters[] = {{"GameCube disc images (.iso, .gcm, .ciso, .rvz, .wia)", "iso;gcm;ciso;rvz;wia"},
                                                    {"All files", "*"}};
     std::string start;
     if (!s_discPath.empty()) start = u8str(u8path(s_discPath).parent_path());
@@ -1960,7 +1962,7 @@ void pageDisc() {
     ImGui::Dummy(ImVec2(0, 8.f * s_ui));
     ImGui::PushStyleColor(ImGuiCol_Text, vec(kDim));
     ImGui::TextWrapped("Red Two plays from your own disc image of Star Wars: Rogue Squadron II - Rogue Leader for the "
-                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .rvz or .wia file, as Dolphin uses them. "
+                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .ciso, .rvz or .wia file, as Dolphin uses them. "
                        "Choose it once; Red Two remembers where it is.");
     ImGui::PopStyleColor();
 }
@@ -2014,7 +2016,7 @@ void pageBrowse(settings::Settings& s) {
     for (const BrowseEntry& e : s_browseList) images += e.file;
     if (disc) {
         heading("DISC IMAGES");
-        if (!images) ImGui::TextDisabled("No .iso, .gcm, .rvz or .wia files here.");
+        if (!images) ImGui::TextDisabled("No .iso, .gcm, .ciso, .rvz or .wia files here.");
         if (!s_discError.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, vec(kAmber));
             ImGui::TextWrapped("%s", s_discError.c_str());
@@ -2945,8 +2947,20 @@ bool launcherFrame() {
     return true;
 }
 
+// Three screens side by side (40.5:9 and wider: 48:9, 52:9 with bezel correction): the HUD goes
+// to the edges of the middle one, a centered 16:9 area (Aurora patch 0041), not to the outer
+// screens' far edges.
+constexpr float kThreeScreens = 4.5f;
+
 void setHudAnchoring(bool on) {
     static bool last = false;
+    static float lastWidth = 0.f;
+    if (on) {
+        u32 w = 0, h = 0;
+        AuroraGetRenderSize(&w, &h);
+        const float width = h && float(w) / float(h) >= kThreeScreens ? (16.f / 9.f) / (4.f / 3.f) : 0.f;
+        if (width != lastWidth) AuroraSetHudAnchorWidth(lastWidth = width);
+    }
     if (on != last) AuroraSetHudAnchoring(last = on);
 }
 
@@ -3212,7 +3226,7 @@ static void mouseTest() {
 }
 
 // The aspect Aurora renders at: the setting's, or the window's (-1) up to settings::kMaxAspect -
-// a wider window gets a fixed 21:9 frame with bars at the sides.
+// a wider window gets a fixed 52:9 frame with bars at the sides.
 static float s_appliedAspect = 0.f;
 
 static float settingAspect() {
@@ -3317,7 +3331,7 @@ void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texB
 void menuDraw() {
     // widescreen: the game's cameras take the aspect the frame is rendered at (so they also cull
     // for it); 4:3 restores the original
-    applyDisplayAspect();  // match window: a resize may cross the 21:9 limit
+    applyDisplayAspect();  // match window: a resize may cross the 52:9 limit
     if (ownFrameAspect() <= 0.f) {  // (the game's cameras keep the setting's aspect through those)
         u32 w = 0, h = 0;
         AuroraGetRenderSize(&w, &h);
