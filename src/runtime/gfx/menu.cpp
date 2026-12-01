@@ -238,6 +238,8 @@ bool s_nav[NavCount];    // this frame: pressed (or repeated, for directions)
 bool s_padPress[NavCount] = {};  // this frame's controller presses, also while they are not for navigating (typing)
 bool s_navFresh = true;  // just opened: buttons already held are not presses
 bool s_usingPad = false; // the last input came from a controller (button hints)
+bool s_usingTouch = false;  // ... from a touch screen (touchMenuEvent: the footer's hints)
+float s_touchScroll = 0.f;  // a finger's drag: pixels the page moves (applied in the page window)
 // that controller's type (the hints name a PlayStation controller's buttons): the last one
 // pressed since the menu opened, else port 1's
 SDL_GamepadType s_padType = SDL_GAMEPAD_TYPE_UNKNOWN;
@@ -334,7 +336,7 @@ void pollNav(bool enabled) {
         s_padPress[k] = fire;
         s_nav[k] = fire && enabled;
         s_navFirst[k] = s_nav[k] && !again;
-        if (s_nav[k]) s_usingPad = true;
+        if (s_nav[k]) s_usingPad = true, s_usingTouch = false;
     }
     s_navFresh = false;
     if (!enabled) return;
@@ -356,7 +358,7 @@ void pollNav(bool enabled) {
         if (kb[k]) {
             s_nav[k] = true;
             if (k > NavRight || ImGui::IsKeyPressed(dirKeys[k], false)) s_navFirst[k] = true;
-            s_usingPad = false;
+            s_usingPad = s_usingTouch = false;
         }
 }
 
@@ -582,7 +584,13 @@ bool rowBegin(const char* text, const char* help) {
     const float h = ImGui::GetFrameHeight(), padY = ImGui::GetStyle().ItemSpacing.y * 0.5f;
     const ImVec2 a(p.x, p.y - padY), b(p.x + ImGui::GetContentRegionAvail().x, p.y + h + padY);
     const ImGuiIO& io = ImGui::GetIO();
-    if ((io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f) && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(a, b))
+    // A touch screen's tap selects on its release: it has no movement (the pointer appears where it
+    // lands), the switch or button tapped is still the active item then (hence AllowWhenBlocked...),
+    // and a drag that scrolls lets go over nothing (touchMenuEvent), so it selects no row.
+    const bool moved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
+    const bool tapped = io.MouseSource == ImGuiMouseSource_TouchScreen && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    if (((moved && ImGui::IsWindowHovered()) || (tapped && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))) &&
+        ImGui::IsMouseHoveringRect(a, b))
         selRow = idx;
     const bool sel = idx == selRow;
     if (sel) {
@@ -2653,6 +2661,10 @@ bool drawMenu(settings::Settings& s, float t) {
     if (s_browsing && s_section == s_browseSection)
         hint = s_usingPad ? "D-PAD / STICK  MOVE      " + accept + "  OPEN, SELECT      " + clear + "  PARENT FOLDER      " + back + "  BACK"
                           : "ARROWS  MOVE      ENTER  OPEN, SELECT      BACKSPACE  PARENT FOLDER      ESC  BACK";
+    if (s_usingTouch && !s_usingPad)  // (Android's back button / gesture: menuEvent)
+        hint = s_browsing && s_section == s_browseSection ? "TAP  OPEN, SELECT      DRAG  SCROLL      BACK  BACK"
+               : s_launcher                               ? "TAP  SELECT, CHANGE      DRAG  SCROLL"
+                                                          : "TAP  SELECT, CHANGE      DRAG  SCROLL      BACK  CLOSE";
     drawText(bg, s_font, 16.f * s_ui, ImVec2(a.x + pad, footY), kDim, hint.c_str(), 2.f * s_ui);
 
     // the interactive part: an invisible window over the panel body
@@ -2673,6 +2685,10 @@ bool drawMenu(settings::Settings& s, float t) {
         tabBar();
 
         ImGui::BeginChild("##page", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
+        if (s_touchScroll != 0.f) {  // (a finger dragged up moves the page up: scrolls down)
+            ImGui::SetScrollY(ImGui::GetScrollY() - s_touchScroll);
+            s_touchScroll = 0.f;
+        }
         bodyFont(23.f * s_ui);
         s_valueX = std::min(380.f * s_ui, ImGui::GetContentRegionAvail().x * 0.42f);
         s_changed = s_display = false;
@@ -3042,10 +3058,64 @@ void menuImGuiInit(const void*) {
 }
 
 static void rawMouseEvent(const SDL_Event& e);  // (below: the mouse in the game's menus)
+// Touch screens (Android). Aurora hands fingers to no ImGui layer (only the keyboard and the
+// mouse) and turns SDL's touch-mouse events off (window.cpp), and touch.cpp's buttons stand down
+// while this menu is open: a phone without a controller could not use the launcher at all (issue
+// #72: "I can't even open the game, enter the settings or anything"). While the menu is open the
+// first finger is ImGui's mouse, as a touch screen: a tap presses what is under it (rows, tabs,
+// switches, the arrows of a value); a drag mostly up or down scrolls the page instead, after
+// letting the press go away from everything (nothing is clicked). Other fingers are ignored.
+static void touchMenuEvent(const SDL_Event& e) {
+    static SDL_FingerID finger = 0;
+    static bool down = false, scrolling = false;
+    static float startX = 0.f, startY = 0.f, lastY = 0.f;
+    if (e.type != SDL_EVENT_FINGER_DOWN && e.type != SDL_EVENT_FINGER_MOTION && e.type != SDL_EVENT_FINGER_UP &&
+        e.type != SDL_EVENT_FINGER_CANCELED)
+        return;
+    if (!ImGui::GetCurrentContext()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const SDL_TouchFingerEvent& t = e.tfinger;
+    const float x = t.x * io.DisplaySize.x, y = t.y * io.DisplaySize.y;
+    if (e.type == SDL_EVENT_FINGER_DOWN) {
+        if (down || !s_open) return;  // (with the menu closed, fingers are touch.cpp's)
+        down = true, scrolling = false, finger = t.fingerID;
+        startX = x, startY = lastY = y;
+        s_usingTouch = true, s_usingPad = false;
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMousePosEvent(x, y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        return;
+    }
+    if (!down || t.fingerID != finger) return;
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    if (e.type == SDL_EVENT_FINGER_MOTION) {
+        const float dx = x - startX, dy = y - startY;
+        if (!scrolling && std::abs(dy) > 14.f * s_ui && std::abs(dy) > std::abs(dx)) {
+            scrolling = true;
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // (the press ends over nothing)
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            s_touchScroll += dy;
+        } else if (scrolling) {
+            s_touchScroll += y - lastY;
+        } else {
+            io.AddMousePosEvent(x, y);  // (dragging a bar: the volume)
+        }
+        lastY = y;
+        return;
+    }
+    down = false;
+    if (scrolling) return;
+    if (e.type == SDL_EVENT_FINGER_UP) io.AddMousePosEvent(x, y);
+    else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // (canceled: no click)
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // (then nothing stays under a finger that is gone)
+}
+
 void menuEvent(const void* p) {
     const SDL_Event& e = *static_cast<const SDL_Event*>(p);
     if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_WHEEL)
         rawMouseEvent(e);  // (the mouse in the game's menus)
+    touchMenuEvent(e);
     // the window moved to another display, or the display's mode changed: with V-Sync the
     // retrace follows its refresh
     if ((e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) &&
@@ -3054,11 +3124,15 @@ void menuEvent(const void* p) {
         viSetRateHz(frameRateHz());
     }
     if (rebindingNow()) return;  // rebinding takes these
-    if (s_launcher) {  // no opening or closing: Esc only leaves the folder browser / the disc page
-        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_ESCAPE && !s_textEditing) menuStepBack();
+    if (s_launcher) {  // no opening or closing: Esc (and Android's back) only leaves the folder browser / the disc page
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK) &&
+            !s_textEditing)
+            menuStepBack();
         return;
     }
-    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_AC_BACK && s_open && menuStepBack()) {
+        // (Android's back button / gesture: a step back out of the folder browser first)
+    } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         if (e.key.key == SDLK_F1 || e.key.key == SDLK_AC_BACK) {  // (AC_BACK: Android's back button / gesture)
             logf("menu", "F1: %s", s_open ? "close" : "open");
             s_usingPad = false;
