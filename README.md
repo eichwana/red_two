@@ -143,9 +143,10 @@ version is out and opens its page; install the new APK over the old one.
 - F11 or Alt+Enter toggles fullscreen; `--fullscreen` starts that way.
 - **Graphics** (F1, DISPLAY): internal resolution up to 4K, 4x MSAA anti-aliasing (from the next
   start; WebGPU offers no other sample count) and anisotropic filtering up to 16x. **Widescreen**
-  (16:9, 16:10, 21:9 or the window's shape) widens the 3D view, puts the flight HUD at the screen
-  edges and fills the screen in cutscenes (**Cinematic bars** keeps them in their 2.1:1 cinema
-  frame with black bars instead); wider windows get bars at the sides. **Frame rate**: 60,
+  (16:9, 16:10, 21:9, 32:9, 48:9 or the window's shape, up to 52:9 for three screens side by side)
+  widens the 3D view, puts the flight HUD at the screen edges and fills the screen in cutscenes
+  (**Cinematic bars** keeps them in their 2.1:1 cinema frame with black bars instead); wider
+  windows get bars at the sides. **Frame rate**: 60,
   90, 120 or 144 frames a second, the game at its normal speed. **V-Sync** (off by default) shows
   each frame in step with the display's refresh: no tearing, a little more input lag. With it on, a
   frame rate at or above the display's refresh runs at the refresh (144 on a 120 Hz display: 120),

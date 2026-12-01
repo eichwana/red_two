@@ -59,9 +59,9 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "msaa") s.msaa = n >= 4 ? 4 : 1;
     else if (key == "anisotropy") s.anisotropy = n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1;
     else if (key == "aspect") {
-        if (n >= 0 && n <= 3) s.aspect = Aspect(n);
-        else if (n == 4) s.aspect = Aspect::R21_9;  // 32:9 (retired: kMaxAspect)
+        if (n >= 0 && n <= 4) s.aspect = Aspect(n);
         else if (n == 5) s.aspect = Aspect::Window;
+        else if (n == 6) s.aspect = Aspect::R48_9;
     }
     else if (key == "fps") { for (int f : kFpsChoices) if (f == n) s.fps = n; }
     else if (key == "show_fps") s.showFps = parseBool(value);
@@ -177,8 +177,8 @@ void load() {
             logf("config", "first start on a Steam Deck: fullscreen, aspect of the screen, no texture prefetch, no ubershaders");
         } else {
 #ifdef __ANDROID__
-            // the first start on Android: the picture as wide as the screen (wider phones get
-            // 21:9 and bars), rendered at 960 lines rather than the screen's own (a phone's GPU)
+            // the first start on Android: the picture as wide as the screen, rendered at 960
+            // lines rather than the screen's own (a phone's GPU)
             s_settings.fullscreen = true;
             s_settings.aspect = Aspect::Window;
             s_settings.resolution = Resolution::X2;
@@ -240,8 +240,8 @@ void save() {
     fprintf(f, "msaa=%d\n", s.msaa);
     fprintf(f, "# anisotropic filtering forced on: 1 off (the game's own), 2, 4, 8, 16\n");
     fprintf(f, "anisotropy=%d\n", s.anisotropy);
-    fprintf(f, "# 0 4:3, 1 16:9, 2 16:10, 3 21:9, 5 match the window (at most 21:9)\n");
-    fprintf(f, "aspect=%d\n", s.aspect == Aspect::Window ? 5 : int(s.aspect));
+    fprintf(f, "# 0 4:3, 1 16:9, 2 16:10, 3 21:9, 4 32:9, 6 48:9, 5 match the window (at most 52:9)\n");
+    fprintf(f, "aspect=%d\n", s.aspect == Aspect::Window ? 5 : s.aspect == Aspect::R48_9 ? 6 : int(s.aspect));
     fprintf(f, "fps=%d\n", s.fps);
     fprintf(f, "# frames shown in step with the display's refresh (no tearing, a little more input lag)\n");
     fprintf(f, "vsync=%d\n", s.vsync);
@@ -341,6 +341,8 @@ const char* aspectName(Aspect a) {
     case Aspect::R16_9: return "16:9 widescreen";
     case Aspect::R16_10: return "16:10";
     case Aspect::R21_9: return "21:9 ultrawide";
+    case Aspect::R32_9: return "32:9 super ultrawide";
+    case Aspect::R48_9: return "48:9 three screens";
     case Aspect::Window: return "Match window";
     default: return "?";
     }
@@ -399,6 +401,8 @@ float aspectValue(Aspect a) {
     case Aspect::R16_9: return 16.f / 9.f;
     case Aspect::R16_10: return 16.f / 10.f;
     case Aspect::R21_9: return 64.f / 27.f;  // 2560x1080 / 3440x1440 class panels
+    case Aspect::R32_9: return 32.f / 9.f;   // 5120x1440 / 3840x1080
+    case Aspect::R48_9: return 48.f / 9.f;   // 5760x1080: three 16:9 screens
     case Aspect::Window: return -1.f;
     default: return 4.f / 3.f;  // the game's own aspect, pillarboxed in a wider window
     }

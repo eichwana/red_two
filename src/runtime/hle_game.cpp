@@ -515,12 +515,13 @@ constexpr double kTerrainMargin = 1.2;
 // degrees (106 with the margin) and the Death Star's terrain (TerrainDraw 0x7FCBCCC4 lays out
 // the tiles inside the hull of the camera and the far corners seen from above) left the sides
 // out in a sawtooth, at 32:9 all but a wedge in the middle. While hle_CameraSetup sets up a widened volume in a mission the full atan
-// (0x8005348C, the SDK's) is taken, up to 70 degrees (140 wide): the terrain span array (4x its
-// rows, hle_HeapAlloc) holds a footprint twice the far corners' distance across, which stays
-// under ~250 of its 284 rows there. The heightmap terrain (Hoth) sizes its own table the same
-// way and overflowed it in the cockpit at 21:9: hle_TerrainRows.
+// (0x8005348C, the SDK's) is taken, up to 76 degrees (152 wide: 52:9's cockpit shows 143, 149
+// with the margin; 70 until the 52:9 limit): the terrain span array (kSpanRowsScale times its
+// rows, hle_HeapAlloc) holds a footprint twice the far corners' distance across. The heightmap
+// terrain (Hoth) sizes its own table the same way and overflowed it in the cockpit at 21:9:
+// hle_TerrainRows.
 static bool s_wideVolume = false;
-constexpr double kMaxHalfTan = 2.7474774;  // tan(70 degrees)
+constexpr double kMaxHalfTan = 4.0107809;  // tan(76 degrees)
 
 void hle_CameraHFovAtan(Ctx& c) {
     static const bool keepCap = envFlag("R2_HFOV_CAP");  // tests: the game's 90-degree cap
@@ -656,10 +657,12 @@ void hle_CameraSetup(Ctx& c) {
 // display's aspect, the terrain margin above) cover more rows: the pairs ran past the array
 // into the next heap block's header (the tile records, 0x80095FA4), and the game crashed in
 // HeapFree when the mission ended (or later). That one allocation (this return address) gets
-// four times the room, enough for 32:9 with the margin.
+// kSpanRowsScale times the room: 4 held 185 rows in the 32:9 cockpit (284 rows in mission 1);
+// 52:9's cockpit volume (76 degrees a side, hle_CameraHFovAtan) reaches ~1.7 times as far out.
 // The heightmap terrain's visible-tile list (HeightTerrainLists 0x7FD8AA18, this return address)
-// gets four times its 0xC000 bytes too: hle_HeightTerrainTiles.
-constexpr u32 kTileListRet = 0x7FD8AA58u, kTileListBytes = 0xC000, kTileListScale = 4;
+// gets kTileListScale times its 0xC000 bytes too: hle_HeightTerrainTiles.
+constexpr u32 kSpanRowsScale = 8;
+constexpr u32 kTileListRet = 0x7FD8AA58u, kTileListBytes = 0xC000, kTileListScale = 5;
 static u32 s_tileListRecords = kTileListBytes / 12;
 static u32 s_heightRowsExtra = 0;  // rows hle_TerrainRows added for HeightTerrainSetup's block
 
@@ -681,8 +684,8 @@ struct PortTable {
     u32 block = 0, size = 0;  // the game's own (original-size) block, the enlarged size
 };
 static PortTable s_portTables[] = {
-    {"terrain span array", 0x7FD893E8u, 0x00100, 0x0FF00},   // TerrainSetup (the Death Star)
-    {"heightmap terrain rows", 0x7FD8A3C8u, 0x10100, 0x2FF00},  // HeightTerrainSetup (~95 KB in Yavin)
+    {"terrain span array", 0x7FD893E8u, 0x00100, 0x03F00},   // TerrainSetup (the Death Star; 2272 bytes at 8x)
+    {"heightmap terrain rows", 0x7FD8A3C8u, 0x04100, 0x3BF00},  // HeightTerrainSetup (~95 KB in Yavin, 183 KB in Hoth)
     {"heightmap visible-tile list", kTileListRet, 0x40100, kTileListBytes * kTileListScale},  // HeightTerrainLists
 };
 static_assert(0x40100 + kTileListBytes * kTileListScale <= kPortScratch - kPortArena);  // (the scratch comes after)
@@ -691,7 +694,7 @@ void hle_HeapAlloc(Ctx& c) {
     const u32 lr = c.lr;
     u32 original = 0, enlarged = 0;
     if (lr == 0x7FD893E8u) [[unlikely]] {
-        original = c.r[3], enlarged = c.r[3] * 4;
+        original = c.r[3], enlarged = c.r[3] * kSpanRowsScale;
         logf("wide", "terrain span array: room for %u rows instead of %u", enlarged / 4, original / 4);
     } else if (lr == kTileListRet && c.r[3] == kTileListBytes) [[unlikely]] {
         original = c.r[3], enlarged = c.r[3] * kTileListScale;
@@ -859,7 +862,7 @@ void hle_HeapFree(Ctx& c) {
 // kind of span table, sized by TerrainRows (0x7FC92B7C: the footprint of a view 41 degrees to
 // each side, at the mission's view distance) - but HeightTerrainSetup (0x7FD8A240) allocates it
 // in one block with arrays laid out after it by that row count (+0x248 = table + rows * 4, then
-// 86-byte records), so its row count itself gets four times the rows. The widened cockpit view
+// 86-byte records), so its row count itself gets kHeightRowsScale times the rows. The widened cockpit view
 // (21:9: 112 degrees with the margin, past the game's 90-degree cap: hle_CameraHFovAtan) spans
 // more rows than the game's count: HeightTerrainSpans (0x7FCBD92C, no bound) wrote past the
 // table into those arrays, and the walk over the heightmap (0x7FCBE5F0) then met an inverted
@@ -867,14 +870,17 @@ void hle_HeapFree(Ctx& c) {
 // MEM1 through the whole VM, every page it touched taking one of the pager's 1536 ARAM slots:
 // "FATAL VM ERROR: Out of ARAM memory" seconds into a fight (or a call through a pointer the
 // overflow had overwritten: 0x4D657461, "Meta"). The Death Star's TerrainSetup (0x7FD893BC)
-// keeps its count (its table is a block of its own: hle_HeapAlloc).
+// keeps its count (its table is a block of its own: hle_HeapAlloc). 4x held 200 of Hoth's 484
+// rows in the 21:9 cockpit (53 degrees a side with the margin); 52:9's 76 degrees reach ~2.5
+// times as far out at the sides.
+constexpr u32 kHeightRowsScale = 8;
 void hle_TerrainRows(Ctx& c) {
     const u32 lr = c.lr;
     f_7FC92B7C_orig(c);
     if (lr == 0x7FD8A308u) {
-        logf("wide", "heightmap terrain: room for %u rows instead of %u", c.r[3] * 4, c.r[3]);
-        s_heightRowsExtra = c.r[3] * 3;  // its block comes from the port (hle_HeapAlloc)
-        c.r[3] *= 4;
+        logf("wide", "heightmap terrain: room for %u rows instead of %u", c.r[3] * kHeightRowsScale, c.r[3]);
+        s_heightRowsExtra = c.r[3] * (kHeightRowsScale - 1);  // its block comes from the port (hle_HeapAlloc)
+        c.r[3] *= kHeightRowsScale;
     }
 }
 
@@ -898,7 +904,7 @@ void hle_HeightTerrainSpans(Ctx& c) {
 // through the jump table 0x7FDCB5A8 by its record's level byte. The game's 0xC000 bytes hold
 // 4096; the widened cockpit at 21:9 saw more, the list ran on into the next heap block, and a
 // record read back as garbage called 0x4D657461 or 0x30000000 (0x7FCC09E0). hle_HeapAlloc gives
-// it four times the room (16384 records; the indices stay u16). The largest bucket tail after the
+// it kTileListScale times the room (20480 records; the indices stay u16). The largest bucket tail after the
 // call is the number of records used: the most so far is logged (every 512 more), and once a
 // count the list cannot hold.
 static u32 s_tilesMax = 0;

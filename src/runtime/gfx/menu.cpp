@@ -1187,14 +1187,16 @@ void pageDisplay(settings::Settings& s) {
         }
     }
     if (enumRow("Aspect ratio", s.aspect, settings::aspectName,
-                "Widescreen widens the 3D view and fills the screen in cutscenes. At most 21:9: a wider window "
-                "gets bars at the sides."))
+                "Widescreen widens the 3D view and fills the screen in cutscenes. Match window goes up to 52:9 "
+                "(three screens side by side); a wider window gets bars at the sides."))
         s_changed = s_display = true;
     if (toggleRow("Cinematic bars", s.cinemaBars,
                   "Widescreen: cutscenes, the opening crawl and the credits keep their 2.1:1 cinema frame with black bars "
                   "instead of filling the screen."))
         s_changed = s_display = true;
-    if (toggleRow("HUD at screen edges", s.hudEdges, "Widescreen: the flight HUD sits at the edges of the screen."))
+    if (toggleRow("HUD at screen edges", s.hudEdges,
+                  "Widescreen: the flight HUD sits at the edges of the screen (on three screens side by side, of the "
+                  "middle one)."))
         s_changed = true;
     if (toggleRow("Fill menu backgrounds", s.tileMenus,
                   "Widescreen: the menus' panel backgrounds repeat into the sides of the screen."))
@@ -2945,8 +2947,20 @@ bool launcherFrame() {
     return true;
 }
 
+// Three screens side by side (40.5:9 and wider: 48:9, 52:9 with bezel correction): the HUD goes
+// to the edges of the middle one, a centered 16:9 area (Aurora patch 0041), not to the outer
+// screens' far edges.
+constexpr float kThreeScreens = 4.5f;
+
 void setHudAnchoring(bool on) {
     static bool last = false;
+    static float lastWidth = 0.f;
+    if (on) {
+        u32 w = 0, h = 0;
+        AuroraGetRenderSize(&w, &h);
+        const float width = h && float(w) / float(h) >= kThreeScreens ? (16.f / 9.f) / (4.f / 3.f) : 0.f;
+        if (width != lastWidth) AuroraSetHudAnchorWidth(lastWidth = width);
+    }
     if (on != last) AuroraSetHudAnchoring(last = on);
 }
 
@@ -3212,7 +3226,7 @@ static void mouseTest() {
 }
 
 // The aspect Aurora renders at: the setting's, or the window's (-1) up to settings::kMaxAspect -
-// a wider window gets a fixed 21:9 frame with bars at the sides.
+// a wider window gets a fixed 52:9 frame with bars at the sides.
 static float s_appliedAspect = 0.f;
 
 static float settingAspect() {
@@ -3317,7 +3331,7 @@ void drawShaderProgress(u32 done, u32 total, u64 texDone, u64 texTotal, u64 texB
 void menuDraw() {
     // widescreen: the game's cameras take the aspect the frame is rendered at (so they also cull
     // for it); 4:3 restores the original
-    applyDisplayAspect();  // match window: a resize may cross the 21:9 limit
+    applyDisplayAspect();  // match window: a resize may cross the 52:9 limit
     if (ownFrameAspect() <= 0.f) {  // (the game's cameras keep the setting's aspect through those)
         u32 w = 0, h = 0;
         AuroraGetRenderSize(&w, &h);

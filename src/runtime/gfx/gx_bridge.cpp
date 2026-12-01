@@ -1177,57 +1177,58 @@ bool isTileDraw() {
 }
 
 // --- seam blend ---------------------------------------------------------------------------
-// Runs on Aurora's render worker inside the EFB pass: two bands, one outside each seam, as
-// wide as kSeamBand of the target's height. The seams are where the 4:3 picture ends: the
-// logical frame (640x480) maps to the target's full height, so they sit 2/3 of the height
-// either side of the center. Each pixel mixes the mirror image across the seam (continues the
-// original) into what is there (the copy) along a smoothstep. Shaders run per pixel even with
-// MSAA; the snapshot is resolved.
+// Runs on Aurora's render worker inside the EFB pass: one band outside each seam, as wide as
+// kSeamBand of the target's height. The seams are where the 4:3 picture and each copy end: the
+// logical frame (640x480) maps to the target's full height, so they sit (2j + 1) * 2/3 of the
+// height either side of the center for copy j (two copies a side past 36:9). Each pixel mixes
+// the mirror image across the seam (continues the picture inside it) into what is there (the
+// copy outside) along a smoothstep. Shaders run per pixel even with MSAA; the snapshot is
+// resolved.
 constexpr float kSeamBand = 0.08f;
 aurora::gfx::DrawTypeId s_seamType = aurora::gfx::InvalidDrawType;
 
 struct SeamPayload {
     WGPUTextureView snapshot;  // a reference of its own, released by the draw
     float band;
+    u32 copies;  // per side
 };
 
 const char* const kSeamShader = R"(
 @group(0) @binding(0) var snap: texture_2d<f32>;
-struct Band { band: f32 };
+struct Band { band: f32, copies: f32 };
 @group(0) @binding(1) var<uniform> u: Band;
 
-struct VOut { @builtin(position) pos: vec4<f32> };
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) @interpolate(flat) seam: f32 };
 
-// the mirror axes: the seams moved in by two logical pixels (the picture's outermost texels
-// carry the tiles' edge filtering, a bright line the mirror would double)
-fn seams(dim: vec2<f32>) -> vec2<f32> {
-    let half = dim.y * (2.0 / 3.0) - dim.y / 240.0;
-    return vec2<f32>(dim.x * 0.5 - half, dim.x * 0.5 + half);
+// the mirror axis of seam j (0 = the 4:3 picture's edge) on the right (else the left): moved in
+// by two logical pixels (the outermost texels carry the tiles' edge filtering, a bright line
+// the mirror would double)
+fn seamX(dim: vec2<f32>, j: u32, right: bool) -> f32 {
+    let d = dim.y * (2.0 / 3.0) * f32(2u * j + 1u) - dim.y / 240.0;
+    return dim.x * 0.5 + select(-d, d, right);
 }
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32) -> VOut {
     let dim = vec2<f32>(textureDimensions(snap));
-    let s = seams(dim);
-    let band = dim.y * u.band;
-    let right = vi >= 6u;
-    let x0 = select(s.x, s.y, right);
-    let x1 = select(s.x - band, s.y + band, right);
+    let b = vi / 6u;  // band: seam b / 2, right side when odd
+    let right = (b & 1u) == 1u;
+    let x0 = seamX(dim, b / 2u, right);
+    let x1 = x0 + select(-1.0, 1.0, right) * dim.y * u.band;
     let c = vi % 6u;
     let fu = select(0.0, 1.0, c == 1u || c == 4u || c == 5u);
     let fv = select(0.0, 1.0, c == 2u || c == 3u || c == 5u);
     let px = mix(x0, x1, fu);
     var o: VOut;
     o.pos = vec4<f32>(px / dim.x * 2.0 - 1.0, 1.0 - fv * 2.0, 0.0, 1.0);
+    o.seam = x0;
     return o;
 }
 
 @fragment
-fn fs_main(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+fn fs_main(@builtin(position) p: vec4<f32>, @location(0) @interpolate(flat) seam: f32) -> @location(0) vec4<f32> {
     let dimi = vec2<i32>(textureDimensions(snap));
     let dim = vec2<f32>(dimi);
-    let s = seams(dim);
-    let seam = select(s.x, s.y, p.x > dim.x * 0.5);
     let t = smoothstep(0.0, 1.0, abs(p.x - seam) / (dim.y * u.band));
     let y = clamp(i32(p.y), 0, dimi.y - 1);
     let mx = clamp(i32(2.0 * seam - p.x), 0, dimi.x - 1);
@@ -1251,6 +1252,7 @@ void seamDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
         wgpu::BindGroupLayout bgl;
         wgpu::Buffer uniform;
         float band = -1.f;
+        u32 copies = 0;
     };
     static std::unordered_map<u64, Pipe> pipes;
     Pipe& pp = pipes[layout.key];
@@ -1298,10 +1300,10 @@ void seamDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
                                          .size = 16};
         pp.uniform = ctx.device.CreateBuffer(&ubd);
     }
-    if (pp.band != sp.band) {
-        const float u[4] = {sp.band, 0.f, 0.f, 0.f};
+    if (pp.band != sp.band || pp.copies != sp.copies) {
+        const float u[4] = {sp.band, float(sp.copies), 0.f, 0.f};
         ctx.queue.WriteBuffer(pp.uniform, 0, u, sizeof u);
-        pp.band = sp.band;
+        pp.band = sp.band, pp.copies = sp.copies;
     }
     const wgpu::BindGroupEntry bge[2] = {{.binding = 0, .textureView = snapshot},
                                          {.binding = 1, .buffer = pp.uniform, .size = 16}};
@@ -1312,7 +1314,7 @@ void seamDraw(const aurora::gfx::DrawContext& ctx, const wgpu::RenderPassEncoder
     pass.SetBindGroup(0, bg);
     pass.SetViewport(0.f, 0.f, float(w), float(h), 0.f, 1.f);
     pass.SetScissorRect(0, 0, w, h);
-    pass.Draw(12);
+    pass.Draw(12 * sp.copies);
 }
 
 // After a run of tiles (and their copies): blend the seams on what is in the EFB now.
@@ -1325,10 +1327,11 @@ void seamBlend() {
         const char* e = getenv("R2_SEAM_BAND");  // tuning: fraction of the height (0 = off)
         return e ? float(atof(e)) : kSeamBand;
     }();
-    if (band <= 0.f) return;
+    const int copies = tileCopies();
+    if (band <= 0.f || copies <= 0) return;
     aurora::gfx::ResolvedTargets out;
     if (!aurora::gfx::resolve_pass({.color = true}, out) || !out.color) return;
-    SeamPayload sp{out.color.Get(), band};
+    SeamPayload sp{out.color.Get(), band, u32(copies)};
     wgpuTextureViewAddRef(sp.snapshot);
     if (!aurora::gfx::push_custom_draw(s_seamType, &sp, sizeof sp)) wgpuTextureViewRelease(sp.snapshot);
 }
