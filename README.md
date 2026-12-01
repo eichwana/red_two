@@ -147,9 +147,8 @@ version is out and opens its page; install the new APK over the old one.
     rules (`steam-devices`) have it; otherwise install
     [60-gamecube-adapter.rules](res/linux/60-gamecube-adapter.rules) (the file says how) and plug
     the adapter in again.
-  - macOS: nothing to install. A third-party adapter driver (GCAdapterDriver) takes the adapter
-    for itself and Red Two cannot open it: turn its extension off (System Settings > General >
-    Login Items & Extensions > Driver Extensions) and plug the adapter in again.
+  - macOS: as for Dolphin, install [GCAdapterDriver](https://github.com/secretkeysio/GCAdapterDriver)
+    (its driver keeps macOS's own off the adapter); Red Two then uses the adapter alongside it.
 - **Gyro aiming** (Controls): turn and tilt the controller to steer in flight, on top of the stick,
   with the Steam Deck, a DualSense, DualShock 4 or Switch Pro Controller (Xbox controllers have no
   gyro): always on, while a button is held, toggled, or off while held - the Deck's left stick
