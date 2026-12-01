@@ -1670,7 +1670,7 @@ void browseOpen(const std::string& dir) {
             if (s_browseMode != BrowseMode::Disc || !it->is_regular_file(e2)) continue;
             std::string ext = u8str(it->path().extension());
             for (auto& ch : ext) ch = char(tolower(static_cast<unsigned char>(ch)));
-            if (ext != ".iso" && ext != ".gcm" && ext != ".rvz" && ext != ".wia") continue;
+            if (ext != ".iso" && ext != ".gcm" && ext != ".ciso" && ext != ".rvz" && ext != ".wia") continue;
             BrowseEntry e{name, path};
             e.file = true;
             std::string what;
@@ -1855,7 +1855,7 @@ std::string s_dialogFile, s_dialogErrorText;
 
 void discDialogOpen() {
     if (s_dialogOpen) return;
-    static const SDL_DialogFileFilter filters[] = {{"GameCube disc images (.iso, .gcm, .rvz, .wia)", "iso;gcm;rvz;wia"},
+    static const SDL_DialogFileFilter filters[] = {{"GameCube disc images (.iso, .gcm, .ciso, .rvz, .wia)", "iso;gcm;ciso;rvz;wia"},
                                                    {"All files", "*"}};
     std::string start;
     if (!s_discPath.empty()) start = u8str(u8path(s_discPath).parent_path());
@@ -1960,7 +1960,7 @@ void pageDisc() {
     ImGui::Dummy(ImVec2(0, 8.f * s_ui));
     ImGui::PushStyleColor(ImGuiCol_Text, vec(kDim));
     ImGui::TextWrapped("Red Two plays from your own disc image of Star Wars: Rogue Squadron II - Rogue Leader for the "
-                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .rvz or .wia file, as Dolphin uses them. "
+                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .ciso, .rvz or .wia file, as Dolphin uses them. "
                        "Choose it once; Red Two remembers where it is.");
     ImGui::PopStyleColor();
 }
@@ -2014,7 +2014,7 @@ void pageBrowse(settings::Settings& s) {
     for (const BrowseEntry& e : s_browseList) images += e.file;
     if (disc) {
         heading("DISC IMAGES");
-        if (!images) ImGui::TextDisabled("No .iso, .gcm, .rvz or .wia files here.");
+        if (!images) ImGui::TextDisabled("No .iso, .gcm, .ciso, .rvz or .wia files here.");
         if (!s_discError.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, vec(kAmber));
             ImGui::TextWrapped("%s", s_discError.c_str());

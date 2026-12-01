@@ -1,4 +1,4 @@
-// GameCube disc images: ISO/GCM and RVZ/WIA. The RVZ/WIA layout follows Dolphin's format
+// GameCube disc images: ISO/GCM, CISO and RVZ/WIA. The RVZ/WIA layout follows Dolphin's format
 // description (docs/WiaAndRvz.md); no Dolphin code. Only what a GameCube disc needs: no Wii
 // partitions, zstd or no compression (what Dolphin writes by default). Mirrors tools/rvz.py.
 #include "disc_image.h"
@@ -64,6 +64,76 @@ public:
 private:
     FILE* f_;
     uint64_t size_ = 0;
+};
+
+// CISO ("compact ISO", as USB Loader GX, Wii Backup Manager and Nintendont's tools write
+// GameCube discs): a 0x8000-byte header - "CISO", the block size (little endian), one byte per
+// block (1 = stored) - then the stored blocks in disc order. Blocks not stored read as zeros.
+class Ciso final : public Image {
+public:
+    ~Ciso() override {
+        if (f_) fclose(f_);
+    }
+
+    bool init(FILE* f, std::string& error) {
+        f_ = f;
+        std::vector<uint8_t> h(kHeader);
+        if (!seekRead(f_, 0, h.data(), h.size())) return fail(error, "short CISO file");
+        if (memcmp(h.data(), "CISO", 4) != 0) return fail(error, "not a CISO file");
+        block_ = uint32_t(h[4]) | uint32_t(h[5]) << 8 | uint32_t(h[6]) << 16 | uint32_t(h[7]) << 24;
+        if (block_ == 0 || block_ > (64u << 20)) return fail(error, "bad CISO block size");
+        // stored blocks follow in order: block i is at kHeader + (stored blocks before it) * size
+        // (any map value but 1 counts as not stored, as in Dolphin)
+        index_.assign(kHeader - 8, kNotStored);
+        uint32_t stored = 0, last = 0;
+        for (uint32_t i = 0; i < index_.size(); i++) {
+            if (h[8 + i] != 1) continue;
+            index_[i] = stored++;
+            last = i;
+        }
+        if (!stored) return fail(error, "empty CISO file");
+        fileSize_ = fileSize(f_);
+        // The blocks end on a block boundary past the disc's end (2 MiB blocks: 0x57200000); a
+        // GameCube disc is 1,459,978,240 bytes, as an ISO of it.
+        size_ = uint64_t(last) * block_ < kGameCubeDisc ? kGameCubeDisc : uint64_t(last + 1) * block_;
+        return true;
+    }
+
+    bool read(uint64_t off, void* dst, uint32_t len) override {
+        if (off + len > size_) return false;
+        auto* out = static_cast<uint8_t*>(dst);
+        while (len) {
+            const uint64_t blk = off / block_, inBlock = off % block_;
+            const uint32_t n = uint32_t(std::min<uint64_t>(block_ - inBlock, len));
+            const uint32_t at = blk < index_.size() ? index_[blk] : kNotStored;
+            uint32_t got = 0;
+            if (at != kNotStored) {
+                // a tool may cut the last stored block short at the file's end: zeros after it
+                const uint64_t fileOff = kHeader + uint64_t(at) * block_ + inBlock;
+                got = uint32_t(std::min<uint64_t>(n, fileOff < fileSize_ ? fileSize_ - fileOff : 0));
+                if (got && !seekRead(f_, fileOff, out, got)) return false;
+            }
+            memset(out + got, 0, n - got);
+            out += n, off += n, len -= n;
+        }
+        return true;
+    }
+    uint64_t size() const override { return size_; }
+    const char* kind() const override { return "CISO"; }
+
+private:
+    static constexpr uint32_t kHeader = 0x8000;
+    static constexpr uint32_t kNotStored = 0xFFFFFFFFu;
+    static constexpr uint64_t kGameCubeDisc = 1459978240;
+    static bool fail(std::string& error, const char* msg) {
+        error = msg;
+        return false;
+    }
+
+    FILE* f_ = nullptr;
+    uint32_t block_ = 0;
+    uint64_t size_ = 0, fileSize_ = 0;
+    std::vector<uint32_t> index_;
 };
 
 // Lagged Fibonacci generator: the "junk" filling unused parts of GameCube discs.
@@ -315,6 +385,11 @@ std::unique_ptr<Image> open(const std::string& path, std::string& error) {
         auto r = std::make_unique<Rvz>();
         if (!r->init(f, error)) return nullptr;  // (the Rvz owns and closes f)
         return r;
+    }
+    if (memcmp(magic, "CISO", 4) == 0) {
+        auto c = std::make_unique<Ciso>();
+        if (!c->init(f, error)) return nullptr;  // (the Ciso owns and closes f)
+        return c;
     }
     return std::make_unique<Iso>(f);
 }

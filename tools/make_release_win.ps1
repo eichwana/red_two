@@ -64,7 +64,7 @@ Requirements
   with Direct3D 12 or Vulkan.
 
 Your own disc image
-  Red Two needs your Rogue Leader disc (USA, GSWE64, revision 0) as .iso, .gcm, .rvz or .wia
+  Red Two needs your Rogue Leader disc (USA, GSWE64, revision 0) as .iso, .gcm, .ciso, .rvz or .wia
   (Dolphin's formats), wherever it is: start red_two.exe and choose it on the launcher's disc
   page (type or paste its path, the file dialog, or the built-in browser). Red Two remembers
   it. One next to red_two.exe is found by itself; --disc "<path>" overrides for one start.

@@ -1,4 +1,4 @@
-// disc_compare <a> <b>: reads two disc images (ISO/RVZ/WIA) end to end and reports the first
+// disc_compare <a> <b>: reads two disc images (ISO/CISO/RVZ/WIA) end to end and reports the first
 // difference. Checks the RVZ reader against an ISO made by tools/rvz.py (or Dolphin).
 #include <chrono>
 #include <cstdio>

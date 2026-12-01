@@ -15,7 +15,7 @@ image of the USA release (`GSWE64`, revision 0), for the downloads as for your o
 
 **Downloads**: Windows (zip), Linux / Steam Deck (AppImage), macOS (Apple Silicon, zip) and
 Android (APK, experimental) builds are on the [Releases](../../releases) page. They contain the game's code in recompiled form, none of its data:
-start it and choose your disc image (`.iso`, `.gcm`, `.rvz` or `.wia`, wherever it is) on the
+start it and choose your disc image (`.iso`, `.gcm`, `.ciso`, `.rvz` or `.wia`, wherever it is) on the
 launcher's disc page: type or paste its path, pick it in the file dialog, or find it in the
 built-in browser (controller-friendly). Red Two remembers it; one next to the program is also
 found by itself.
@@ -33,7 +33,7 @@ with it; it needs a CPU with AVX2 (Intel Haswell / AMD Ryzen or newer) and says 
 Requirements: Visual Studio 2022 Build Tools (C++), CMake 3.25+, Ninja, clang-cl (LLVM).
 
 ```powershell
-# 1. Build: recompiles the game straight from your disc image (RVZ, WIA, ISO or GCM)
+# 1. Build: recompiles the game straight from your disc image (RVZ, WIA, ISO, GCM or CISO)
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Disc "<your Rogue Leader.rvz>"
 
 # 2. Run
@@ -63,7 +63,7 @@ tools/build_linux.sh --disc "<your Rogue Leader.rvz>"     # -> build/linux/red_t
 tools/make_appimage.sh --runtime runtime-x86_64 --icon <256x256 png>   # -> build/linux/RedTwo-x86_64.AppImage
 ```
 
-On the Steam Deck: copy the AppImage and your disc image (`.rvz` / `.iso`, any name) into the
+On the Steam Deck: copy the AppImage and your disc image (`.rvz`, `.iso` or `.ciso`, any name) into the
 same folder (or the disc into `~/Emulation/roms/gc`), make the AppImage executable, and add it
 to Steam as a non-Steam game. The first start on a Deck is fullscreen with the picture as wide
 as the screen. Settings, saves, states and logs live in `~/.local/share/Red Two/`.

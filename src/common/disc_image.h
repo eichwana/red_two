@@ -1,7 +1,7 @@
 #pragma once
-// GameCube disc images: plain ISO/GCM, or RVZ/WIA (Dolphin's compressed formats; GameCube
-// discs, zstd or no compression). Shared by the recompiler (main.dol straight from the disc)
-// and the runtime (the DVD drive).
+// GameCube disc images: plain ISO/GCM, CISO (USB loaders' compact ISO), or RVZ/WIA (Dolphin's
+// compressed formats; GameCube discs, zstd or no compression). Shared by the recompiler
+// (main.dol straight from the disc) and the runtime (the DVD drive).
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -17,7 +17,7 @@ public:
     virtual const char* kind() const = 0;
 };
 
-// Opens an ISO/GCM or RVZ/WIA file; nullptr (and a message in `error`) if it cannot.
+// Opens an ISO/GCM, CISO or RVZ/WIA file; nullptr (and a message in `error`) if it cannot.
 std::unique_ptr<Image> open(const std::string& path, std::string& error);
 
 // main.dol from a disc image (the header's DOL offset; size from the DOL's own sections).
