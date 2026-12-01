@@ -99,8 +99,9 @@ The APK (`RedTwo-v<version>-android-arm64.apk`) is for 64-bit ARM phones and han
 Vulkan 1.1 (Android 10 or newer). It is new and has had little testing on real devices: reports
 are welcome. Install it (your phone asks to allow installs from that app), start Red Two and
 choose your disc image in the system's file picker, or copy it into
-`Android/data/io.github.gminustwo.redtwo/files` over USB first. A controller works, and touch
-controls are on screen; the back button or gesture opens the menu. Settings, the memory card,
+`Android/data/io.github.gminustwo.redtwo/files` over USB first. A controller works, and so does
+touch: the launcher and the menu take taps (drag to scroll), touch controls are on screen in
+game, and the back button or gesture opens the menu. Settings, the memory card,
 save states and logs are in that same folder. A save state loads only in the session that made
 it (the game's own saves on the memory card are not affected). Updates: the menu says when a new
 version is out and opens its page; install the new APK over the old one.
