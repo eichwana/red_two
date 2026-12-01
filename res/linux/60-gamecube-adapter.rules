@@ -1,0 +1,6 @@
+# Nintendo's GameCube controller adapter (WUP-028, and adapters in its mode: Mayflash in
+# "Wii U" mode, ...): lets the logged-in user's programs open it, as SDL's GameCube adapter driver
+# does through libusb. Steam's udev rules (steam-devices; SteamOS) already cover it.
+#   sudo cp 60-gamecube-adapter.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
+# then plug the adapter in again.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", TAG+="uaccess"
