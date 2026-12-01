@@ -18,6 +18,7 @@ struct Request {
     std::vector<std::string> headers;  // more request headers, "Name: value"
     // the transfer may take this long at most (0: as long as data keeps coming: downloads)
     int timeoutSeconds = 30;
+    int connectTimeoutSeconds = 10;  // reaching the server may take this long (save sync: less, a LAN)
     FILE* file = nullptr;  // the body goes here instead of Response::body
     // as data arrives: bytes so far and the total (0 when unknown); false cancels the transfer
     std::function<bool(u64 got, u64 total)> progress;

@@ -206,7 +206,9 @@ set(R2_RUNTIME_SOURCES
     src/runtime/http.cpp
     src/runtime/update.cpp
     src/runtime/cpu_speed.cpp
-    src/runtime/discord.cpp)
+    src/runtime/discord.cpp
+    src/runtime/save_sync.cpp
+    src/runtime/recomp_saves_client.cpp)
 if(ANDROID)
     add_library(red_two SHARED ${R2_RUNTIME_SOURCES})
     set_target_properties(red_two PROPERTIES OUTPUT_NAME main)  # libmain.so, what SDLActivity loads
