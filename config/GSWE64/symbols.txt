@@ -74,6 +74,8 @@
 7FC467C0 StatsTargeting          # (stats, &uses, &seconds) -> f1 targeting computer efficiency %
 7FC46840 StatsObjectDestroyed    # counts the player's kills (+0x14) and friendlies lost (+0x1C); found watching the stats while firing
 7FC468C8 StatsObjectAdded        # counts enemies (+0x10) and friendlies (+0x18) as they appear
+7FC46544 StatsTick               # (stats r3, dt f1) mission time +0x24 += dt, and +0x30 += dt while byte +0x34 is set; found with R2_WATCH on +0x24 (issue #64)
+7FC0099C MissionLoop             # a mission's frame loop (game object r27 = 0x7FDE8000): unless byte +0x218 or +0x1CE is set, the world update, ending in StatsTick with the frame delta (+0x288) - in-engine cutscenes too; StatsTick's only caller (lr 0x7FC00C88)
 7FD76514 MissionResults          # (r3 unused, record r4): minutes f32 +0, destroyed u16 +4, accuracy % u16 +6, friendlies lost u16 +8, lives lost u32 +0xC, targeting computer % f32 +0x10; the results screen (0x7FD73DAC) and the medal (MedalRank) use it
 7FD345CC DitherStrength          # (renderer r3 = [r13-0x4BA0], 0x803B0A40) byte +0x1D4: the alpha of the TEV color (f_7FD2CB18(3, r, g, b, a)) with which the frame setup 0x7FD34A78 blends a screen-space dither texture over the picture; its texture matrix (0x7FD2AB48, mode word +0x1D8: 0 or 1 picks the pattern's aspect) maps 640 screen units to a 4-pixel period. Set by 0x7FD345D4 (1, 25 at boot from 0x7FD298C0; 1, 45 from 0x7FD29A60). Dolphin's "Disable Dithering" code (GSWE64.ini) zeroes +0x1D4 and +0x1D8. Found from that code's address and the setter's callers
 7FD765F4 MedalRank               # (results object r3, record r4): compares with the mission's 20-byte requirements ([r3+0x40], mission * 3 + tier - 2), best tier first; 5 = none
