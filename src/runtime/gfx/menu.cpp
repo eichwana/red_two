@@ -247,7 +247,16 @@ SDL_GamepadType s_padType = SDL_GAMEPAD_TYPE_UNKNOWN;
 bool s_padPsPressed = false;
 // a button's name on that controller: Xbox, PlayStation, or Switch (its labels by position: the
 // bottom face button is B, the right one A, L / R for the bumpers)
+// A GameCube controller's labels for those positions: SDL's right face button is its X, the left
+// one its B; L / R are the triggers' clicks (it has no bumpers but Z, which is RB).
+const char* gameCubeName(const char* xbox) {
+    static const std::pair<const char*, const char*> kNames[] = {{"B", "X"}, {"X", "B"}, {"LB", "L"}, {"RB", "R"}, {"LB / RB", "L / R"}};
+    for (const auto& [x, gc] : kNames)
+        if (!strcmp(x, xbox)) return gc;
+    return xbox;
+}
 const char* padName(const char* xbox, const char* ps, const char* sw = nullptr) {
+    if (input::isGameCube(s_padType)) return gameCubeName(xbox);
     if (input::isPlayStation(s_padType)) return ps;
     if (sw && input::isNintendoSwitch(s_padType)) return sw;
     return xbox;
@@ -297,6 +306,10 @@ void readPads(bool held[NavCount]) {
         mine[NavClear] = btn(SDL_GAMEPAD_BUTTON_WEST);
         mine[NavPrevTab] = btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
         mine[NavNextTab] = btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+        if (input::isGameCube(SDL_GetGamepadType(g))) {  // no LB (Z is RB): the triggers' clicks switch tabs
+            mine[NavPrevTab] |= btn(SDL_GAMEPAD_BUTTON_MISC3);  // (a pull short of the click only moves the
+            mine[NavNextTab] |= btn(SDL_GAMEPAD_BUTTON_MISC4);  //  Controls page's trigger bars)
+        }
         mine[NavStart] = btn(SDL_GAMEPAD_BUTTON_START);  // (the launcher: start the game)
         bool any = false;
         for (int k = 0; k < NavCount; k++) {
@@ -2385,7 +2398,10 @@ void pageControls() {
         stickMeter(false);
     }
     heading("TRIGGERS");
-    if (toggleRow("Move trigger clicks to LB / RB", settings::get().bumperClicks,
+    if (s_padDevice && aurora::pad::port_controller(0) && !input::port1EmulatedTriggers())
+        // a GameCube controller's triggers click by themselves, and it has no LB / RB
+        ImGui::TextDisabled("This controller's triggers click at the end of their pull, as on a GameCube.");
+    else if (toggleRow("Move trigger clicks to LB / RB", settings::get().bumperClicks,
                   "A GameCube trigger clicks at the end of its pull: full boost (wings closed, no firing) or full brake. "
                   "Off: LT / RT click at the end of their pull, as on a GameCube, and LB / RB roll (Z, held with the "
                   "stick). On: LT / RT only throttle and brake, LB / RB give the clicks (as players set up in "
@@ -2397,8 +2413,9 @@ void pageControls() {
         settings::Settings& st = settings::get();
         const bool sel = rowBegin("Button prompts", "The buttons the game shows in its prompts (the button each GameCube "
                                                     "button is bound to): Automatic shows PlayStation symbols with a "
-                                                    "PlayStation controller, Switch buttons with a Switch controller and Xbox "
-                                                    "buttons otherwise; or the original GameCube ones.");
+                                                    "PlayStation controller, Switch buttons with a Switch controller, the "
+                                                    "original GameCube ones with a GameCube controller and Xbox buttons "
+                                                    "otherwise; or always one of them.");
         static const char* const kNames[] = {"AUTOMATIC", "XBOX", "PLAYSTATION", "SWITCH", "GAMECUBE"};
         constexpr int n = int(settings::ButtonPrompts::Count);
         static_assert(std::size(kNames) == n);
@@ -2568,6 +2585,28 @@ void switchSection(int i) {
 
 // the controller's Back: down now, and whether another button went down meanwhile (menuEvent)
 bool s_backDown = false, s_backChord = false;
+// GameCube controllers (on Nintendo's adapter, or Nintendo's USB one) have no Back: Start + Z
+// opens and closes the menu, when the second of the two goes down while the other is held. Z
+// first keeps Start from the game (it pauses); Start first may reach it before Z does. Once the
+// menu closes, the buttons still held stay away from the game until let go (input.cpp poll).
+std::vector<std::pair<SDL_JoystickID, u8>> s_gcHeld;  // per GameCube controller: 1 Start, 2 Z held
+bool gcMenuChord(const SDL_GamepadButtonEvent& b, bool down) {
+    if (b.button != SDL_GAMEPAD_BUTTON_START && b.button != SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) return false;
+    const u8 bit = b.button == SDL_GAMEPAD_BUTTON_START ? 1 : 2;
+    auto it = std::find_if(s_gcHeld.begin(), s_gcHeld.end(), [&](const auto& e) { return e.first == b.which; });
+    if (!down) {
+        if (it != s_gcHeld.end()) it->second &= u8(~bit);
+        return false;
+    }
+    if (it == s_gcHeld.end()) {
+        input::JoystickAccess joy;  // (the type asks SDL's joystick lock: not while a scan holds it)
+        if (!joy || !input::isGameCube(SDL_GetGamepadTypeForID(b.which))) return false;
+        it = s_gcHeld.emplace(s_gcHeld.end(), b.which, u8(0));
+    }
+    const bool chord = (it->second | bit) == 3 && !(it->second & bit);
+    it->second |= bit;
+    return chord;
+}
 // a short message at the top of the screen (save states)
 std::string s_toast;
 u64 s_toastTb = 0;
@@ -2708,7 +2747,8 @@ bool drawMenu(settings::Settings& s, float t) {
                                   : "Q / E  TABS      ARROWS  MOVE, CHANGE      ENTER  SELECT";
     if (s_section == Controls) hint += s_usingPad ? "      " + clear + "  CLEAR" : "      DEL  CLEAR";
     if (s_launcher) hint += s_usingPad ? std::string("      ") + padStartName() + "  LAUNCH" : "";
-    else hint += s_usingPad ? "      " + back + " / " + padBackName() + "  CLOSE" : "      ESC / F1  CLOSE";
+    else hint += s_usingPad ? "      " + back + " / " + (input::isGameCube(s_padType) ? "START + Z" : padBackName()) + "  CLOSE"
+                            : "      ESC / F1  CLOSE";
     if (s_browsing && s_section == s_browseSection)
         hint = s_usingPad ? "D-PAD / STICK  MOVE      " + accept + "  OPEN, SELECT      " + clear + "  PARENT FOLDER      " + back + "  BACK"
                           : "ARROWS  MOVE      ENTER  OPEN, SELECT      BACKSPACE  PARENT FOLDER      ESC  BACK";
@@ -3196,6 +3236,12 @@ void menuEvent(const void* p) {
             }
         }
     } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        if (gcMenuChord(e.gbutton, true) && (!automatedRun() || getenv("R2_HOTKEY_TEST"))) {
+            logf("menu", "GameCube controller Start + Z: %s", s_open ? "close" : "open");
+            s_usingPad = true;
+            if (!s_open) s_padDevice = aurora::pad::port_controller(0) != 0;  // Controls shows the controller's
+            setOpen(!s_open);
+        }
         // Back toggles the menu when it is let go with nothing else pressed meanwhile: Back + RB
         // and the other hotkeys hold it too
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
@@ -3207,6 +3253,8 @@ void menuEvent(const void* p) {
     } else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && s_backDown && e.gaxis.value > 16000 &&
                (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
         s_backChord = true;
+    } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP && e.gbutton.button != SDL_GAMEPAD_BUTTON_BACK) {
+        gcMenuChord(e.gbutton, false);
     } else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP && e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
         const bool toggle = s_backDown && !s_backChord && (!automatedRun() || getenv("R2_HOTKEY_TEST"));
         s_backDown = false;

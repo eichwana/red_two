@@ -251,6 +251,9 @@ bool isPlayStation(int sdlGamepadType);  // an SDL_GamepadType of a PS3 / PS4 / 
 bool port1PlayStation();  // port 1's controller is a PlayStation one (as of the last poll; button prompts)
 bool isNintendoSwitch(int sdlGamepadType);  // a Switch Pro Controller or Joy-Cons
 bool port1NintendoSwitch();  // port 1's controller is a Switch one (as of the last poll; button prompts)
+bool isGameCube(int sdlGamepadType);  // a GameCube controller (on Nintendo's adapter, or Nintendo's USB one)
+bool port1GameCube();  // port 1's controller is a GameCube one (as of the last poll; button prompts)
+bool port1EmulatedTriggers();  // port 1's controller's triggers are emulated (not a GameCube controller's)
 // the settings' deadzone (round, rescaled) and sensitivity of the control stick or the C-stick; -1..1
 void shapeStick(float& x, float& y, bool mainStick);
 // The control stick (-1..1, as the controller reports it) as the game gets it: raw PADStatus

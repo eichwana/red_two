@@ -140,7 +140,10 @@ version is out and opens its page; install the new APK over the old one.
 - **GameCube controllers** through Nintendo's official USB adapter (WUP-028, or an adapter in its
   mode, such as a Mayflash switched to "Wii U"): each of the adapter's four ports is its own
   controller, with its own settings, the GameCube's real analog triggers and rumble (plug in the
-  adapter's second, gray USB cable for rumble). The adapter needs a one-time setup:
+  adapter's second, gray USB cable for rumble). The pad has no Back button: **Start + Z** opens
+  and closes the menu (hold Z, then press Start: Start first may also pause the game), and in
+  the menu the L / R clicks switch tabs. With Button prompts on Automatic the game keeps its own
+  GameCube prompts. The adapter needs a one-time setup:
   - Windows: give it the WinUSB driver with [Zadig](https://zadig.akeo.ie/) (Options > List All
     Devices, pick "WUP-028", WinUSB, Replace Driver), as Dolphin asks.
   - Linux: Red Two's user needs access to the USB device. SteamOS and systems with Steam's udev

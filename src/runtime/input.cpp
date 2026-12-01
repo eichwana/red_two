@@ -233,6 +233,7 @@ void followActiveController() {  // JoystickAccess held
 
 bool s_port1PlayStation = false;  // port 1's controller is a PlayStation one (button prompts)
 bool s_port1Switch = false;       // ... a Nintendo Switch one
+bool s_port1GameCube = false;     // ... a GameCube one (the adapter's, Nintendo's USB one)
 
 // the session log says which controller port 1 has whenever that changes (automatic or taken over)
 void logPort1() {  // JoystickAccess held
@@ -244,6 +245,7 @@ void logPort1() {  // JoystickAccess held
     const SDL_GamepadType type = g ? SDL_GetGamepadType(g) : SDL_GAMEPAD_TYPE_UNKNOWN;
     s_port1PlayStation = isPlayStation(type);
     s_port1Switch = isNintendoSwitch(type);
+    s_port1GameCube = isGameCube(type);
     const char* typeName = SDL_GetGamepadStringForType(type);
     if (g)
         logf("input", "port 1 controller: '%s' (vid %04x, pid %04x, type %s)", SDL_GetGamepadName(g), SDL_GetGamepadVendor(g),
@@ -654,6 +656,9 @@ bool isNintendoSwitch(int t) {
            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
 }
 bool port1NintendoSwitch() { return s_port1Switch; }
+bool isGameCube(int t) { return t == SDL_GAMEPAD_TYPE_GAMECUBE; }
+bool port1GameCube() { return s_port1GameCube; }
+bool port1EmulatedTriggers() { return s_curveTriggers[0]; }
 
 JoystickAccess::JoystickAccess() : m_held(s_joyMutex.try_lock()) {}
 JoystickAccess::~JoystickAccess() {
