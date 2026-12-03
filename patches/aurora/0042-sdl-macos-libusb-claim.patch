@@ -1,0 +1,53 @@
+diff --git a/cmake/AuroraSDL3Provider.cmake b/cmake/AuroraSDL3Provider.cmake
+index 0f148b0..09734b4 100644
+--- a/cmake/AuroraSDL3Provider.cmake
++++ b/cmake/AuroraSDL3Provider.cmake
+@@ -148,6 +148,9 @@ elseif (_aurora_sdl3_provider STREQUAL "vendor")
+       COMMAND ${CMAKE_COMMAND}
+         -DSDL_SOURCE_DIR=<SOURCE_DIR>
+         -P "${CMAKE_CURRENT_LIST_DIR}/patches/apply-sdl3-android-security-exception.cmake"
++      COMMAND ${CMAKE_COMMAND}
++        -DSDL_SOURCE_DIR=<SOURCE_DIR>
++        -P "${CMAKE_CURRENT_LIST_DIR}/patches/apply-sdl3-macos-libusb-claim.cmake"
+       EXCLUDE_FROM_ALL
+     )
+     FetchContent_MakeAvailable(SDL)
+diff --git a/cmake/patches/apply-sdl3-macos-libusb-claim.cmake b/cmake/patches/apply-sdl3-macos-libusb-claim.cmake
+new file mode 100644
+index 0000000..dc087e0
+--- /dev/null
++++ b/cmake/patches/apply-sdl3-macos-libusb-claim.cmake
+@@ -0,0 +1,33 @@
++# macOS: HIDAPI's libusb backend detaches a device's driver before claiming its interface and gives
++# up when the detach fails, which it always does there without root or Apple's capture entitlement.
++# A driver on macOS need not hold the interface, though: GCAdapterDriver, the DriverKit driver that
++# GameCube adapter users install for Dolphin, sits on the adapter's interface only to keep Apple's
++# HID driver off it and lets programs claim it (Dolphin does, without a detach). So on macOS a
++# failed detach goes on to the claim; a driver that does hold the interface still makes it fail.
++if (NOT DEFINED SDL_SOURCE_DIR)
++  message(FATAL_ERROR "SDL_SOURCE_DIR is required")
++endif ()
++
++set(_file "${SDL_SOURCE_DIR}/src/hidapi/libusb/hid.c")
++if (NOT EXISTS "${_file}")
++  message(FATAL_ERROR "SDL HIDAPI libusb source is missing: ${_file}")
++endif ()
++
++file(READ "${_file}" _source)
++set(_old "LOG(\"Unable to detach Kernel Driver: (%d) %s\\n\", res, libusb_error_name(res));\n\t\t\treturn 0;")
++set(_new "LOG(\"Unable to detach Kernel Driver: (%d) %s\\n\", res, libusb_error_name(res));\n#ifndef __APPLE__\n\t\t\treturn 0;\n#endif")
++
++string(FIND "${_source}" "${_new}" _already_patched)
++if (NOT _already_patched EQUAL -1)
++  message(STATUS "SDL3 macOS libusb claim patch already applied")
++  return()
++endif ()
++
++string(FIND "${_source}" "${_old}" _patch_site)
++if (_patch_site EQUAL -1)
++  message(FATAL_ERROR "Failed to apply SDL3 macOS libusb claim patch: expected detach failure path not found")
++endif ()
++
++string(REPLACE "${_old}" "${_new}" _patched_source "${_source}")
++file(WRITE "${_file}" "${_patched_source}")
++message(STATUS "Applied SDL3 macOS libusb claim patch")

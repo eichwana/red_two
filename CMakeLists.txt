@@ -34,6 +34,10 @@ set(AURORA_ENABLE_CARD OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_RMLUI OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_EXAMPLES OFF CACHE BOOL "" FORCE)
+# macOS: libusb for SDL's GameCube adapter driver (cmake/libusb_macos.cmake)
+if(APPLE AND NOT IOS)
+    include(cmake/libusb_macos.cmake)
+endif()
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 # The game's own main.dol, or the user's disc image (ISO/GCM/RVZ/WIA) it is read from; never

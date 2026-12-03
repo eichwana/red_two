@@ -3,7 +3,8 @@
 #   tools/build_linux.sh [--disc <game.rvz|.iso|main.dol>] [--build-dir <dir>] [--configure] [--target red_two]
 # --disc: your own disc image (or main.dol) to recompile; CMake remembers it (R2_DOL).
 # Needs: clang, lld, cmake (3.25+), ninja, git, and SDL3's build dependencies (X11 / Wayland /
-# ALSA / PulseAudio / PipeWire / udev / dbus development packages).
+# ALSA / PulseAudio / PipeWire / udev / dbus development packages), and libusb's
+# (libusb-1.0-0-dev: without it SDL has no GameCube adapter driver).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/build/linux"
