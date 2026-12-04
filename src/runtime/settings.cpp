@@ -88,6 +88,7 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "skip_logos") s.skipLogos = parseBool(value);
     else if (key == "fast_disc") s.fastDisc = parseBool(value);
     else if (key == "skip_cutscenes") s.skipCutscenes = parseBool(value);
+    else if (key == "mission_time_no_cutscenes") s.missionTimeNoCutscenes = parseBool(value);
     else if (key == "invincible") s.invincible = parseBool(value);
     else if (key == "infinite_lives") s.infiniteLives = parseBool(value);
     else if (key == "infinite_ammo") s.infiniteAmmo = parseBool(value);
@@ -215,11 +216,11 @@ std::string summary() {
     char b[4096];
     snprintf(b, sizeof b,
              "disc_path=%s launcher=%d check_updates=%d discord_presence=%d fullscreen=%d resolution=%s msaa=%d anisotropy=%d aspect=%s fps=%d vsync=%d ubershaders=%d precompile_shaders=%d full_cpu_speed=%d hud_edges=%d tile_menus=%d cinematic_bars=%d game_dither=%d "
-             "show_fps=%d volume=%d background_audio=%d speakers=%s game_language=%s skip_logos=%d skip_cutscenes=%d fast_disc=%d invincible=%d "
+             "show_fps=%d volume=%d background_audio=%d speakers=%s game_language=%s skip_logos=%d skip_cutscenes=%d mission_time_no_cutscenes=%d fast_disc=%d invincible=%d "
              "infinite_lives=%d infinite_ammo=%d perfect_stats=%d all_craft=%d custom_textures=%d prefetch_textures=%d "
              "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d invert_y=%d gc_menu_b_back=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d mouse_aim=%d mouse_speed=%d mouse_invert_y=%d state_slot=%d achievements=%d ra_user=%s ra_notifications=%d ra_encore=%d",
              s.discPath.empty() ? "-" : s.discPath.c_str(), s.launcher, s.checkUpdates, s.discordPresence, s.fullscreen, resolutionName(s.resolution), s.msaa, s.anisotropy, aspectName(s.aspect), s.fps, s.vsync, s.ubershaders, s.precompileShaders, s.fullCpuSpeed, s.hudEdges,
-             s.tileMenus, s.cinemaBars, s.gameDither, s.showFps, s.volume, s.backgroundAudio, speakersName(s.speakers), gameLanguageName(s.gameLanguage), s.skipLogos, s.skipCutscenes,
+             s.tileMenus, s.cinemaBars, s.gameDither, s.showFps, s.volume, s.backgroundAudio, speakersName(s.speakers), gameLanguageName(s.gameLanguage), s.skipLogos, s.skipCutscenes, s.missionTimeNoCutscenes,
              s.fastDisc, s.invincible, s.infiniteLives, s.infiniteAmmo, s.perfectStats, s.allCraft, s.customTextures,
              s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, s.invertY, s.gcMenuBBack, gyroModeName(s.gyroMode),
              s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.mouseAim, s.mouseSpeed, s.mouseInvertY, s.stateSlot, s.achievements, s.raUser.empty() ? "-" : s.raUser.c_str(),
@@ -278,6 +279,8 @@ void save() {
     fprintf(f, "game_language=%s\n", gameLanguageName(s.gameLanguage));
     fprintf(f, "skip_logos=%d\n", s.skipLogos);
     fprintf(f, "skip_cutscenes=%d\n", s.skipCutscenes);
+    fprintf(f, "# the results screen's mission time (and medal) without the time cutscenes took (the game counts it)\n");
+    fprintf(f, "mission_time_no_cutscenes=%d\n", s.missionTimeNoCutscenes);
     fprintf(f, "# disc reads at SSD speed rather than the GameCube drive's 3 MB/s (shorter loading)\n");
     fprintf(f, "fast_disc=%d\n", s.fastDisc);
     fprintf(f, "invincible=%d\n", s.invincible);

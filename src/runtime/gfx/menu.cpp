@@ -1353,6 +1353,11 @@ void pageGameplay(settings::Settings& s) {
     if (toggleRow("Skippable cutscenes", s.skipCutscenes,
                   "Hold B for 2 seconds during the opening crawl or a cutscene to skip it."))
         s_changed = true;
+    if (toggleRow("Mission time without cutscenes", s.missionTimeNoCutscenes,
+                  "The game's own clock keeps running through cutscenes (on the GameCube too), so watching a mission's "
+                  "ending adds to its time and skipping it does not. On: the results screen's time, and the medal judged "
+                  "on it, leave out the time cutscenes took. Off: as the game counts it."))
+        s_changed = true;
 }
 
 const char* speakersLabel(settings::Speakers sp) {

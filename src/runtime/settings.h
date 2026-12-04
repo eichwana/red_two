@@ -102,6 +102,9 @@ struct Settings {
     GameLanguage gameLanguage = GameLanguage::Disc;  // European / Japanese discs: the text (next start)
     bool skipLogos = false;      // boot straight past the legal screen, intro and logos
     bool skipCutscenes = false;  // B (or Start) skips the opening crawl and in-game cutscenes
+    // the results screen's mission time (and the medal) without the time cutscenes took - the game's
+    // own clock runs through them (hle_game.cpp hle_MissionResults; issue #64)
+    bool missionTimeNoCutscenes = false;
     // Disc reads at 200 MB/s instead of the drive's 3 MB/s (Dolphin's "Speed up Disc Transfer
     // Rate"): the hangar + Battle of Hoth load read ~50 MiB, ~16 s of it waiting on the drive.
     // Automated runs default to the drive's speed (their input scripts are timed for it).
