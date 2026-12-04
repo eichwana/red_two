@@ -151,6 +151,12 @@ struct Settings {
     std::string gyroButton = "misc3";
     int gyroSpeedX = 100, gyroSpeedY = 100;
     bool gyroInvertY = false;
+    // Mouse aiming (gyro.cpp): in flight the pointer is locked to the window and moving the mouse
+    // turns the craft (as far as the mouse moved, at mouseSpeed percent), the left button fires
+    // (A) and the right one the secondary weapon (B). Off in menus, cutscenes and the pause screen.
+    bool mouseAim = false;
+    int mouseSpeed = 100;      // percent (kGyroSpeedMin-kGyroSpeedMax)
+    bool mouseInvertY = false;  // off: mouse up = nose up
     // save states (savestate.cpp): the slot the hotkeys use, and the hotkeys (hotkeys.cpp), each a
     // combination held together: controller buttons by SDL name, keys by SDL key name, " + "
     // between them; empty = none
