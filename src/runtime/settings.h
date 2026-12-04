@@ -39,6 +39,12 @@ enum class StickCurve : int { Smooth = 0, Linear, GameCube, Count };
 // speakers=auto|stereo|5.1|7.1
 enum class Speakers : int { Auto = 0, Stereo, Surround51, Surround71, Count };
 
+// The game's text on the European and Japanese discs (hle_game.cpp hle_TextLoad): they are one
+// build holding all seven text sets and pick one with a constant (the UK disc GSWP64 British, the
+// Japanese GSWJ13 Japanese); Disc keeps it. The USA disc has English only. settings.ini:
+// game_language=disc|english|british|french|german|italian|spanish|japanese
+enum class GameLanguage : int { Disc = 0, English, British, French, German, Italian, Spanish, Japanese, Count };
+
 struct Settings {
     // start: the launcher (the settings menu before the game boots, gfx/menu.cpp) or straight
     // into the game. On until the player turns it off; --launcher / R2_LAUNCHER=1 show it anyway.
@@ -93,6 +99,7 @@ struct Settings {
     bool backgroundAudio = true;  // keep playing while the window is in the background
     Speakers speakers = Speakers::Auto;
     // game
+    GameLanguage gameLanguage = GameLanguage::Disc;  // European / Japanese discs: the text (next start)
     bool skipLogos = false;      // boot straight past the legal screen, intro and logos
     bool skipCutscenes = false;  // B (or Start) skips the opening crawl and in-game cutscenes
     // Disc reads at 200 MB/s instead of the drive's 3 MB/s (Dolphin's "Speed up Disc Transfer
@@ -168,6 +175,7 @@ const char* aspectName(Aspect a);
 const char* buttonPromptsName(ButtonPrompts p);  // as settings.ini writes it
 const char* gyroModeName(GyroMode m);
 const char* speakersName(Speakers s);  // as settings.ini writes it
+const char* gameLanguageName(GameLanguage l);  // as settings.ini writes it
 const char* stickCurveName(StickCurve c);  // as settings.ini writes it
 inline constexpr int kGyroSpeedMin = 10, kGyroSpeedMax = 400;
 float resolutionScale(Resolution r);  // Aurora frame buffer scale; 0 = the window's own size

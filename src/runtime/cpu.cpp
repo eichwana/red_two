@@ -29,8 +29,80 @@ std::vector<Region> s_regions;
 std::vector<std::pair<u32, GuestFn>> s_orig;
 }  // namespace
 
+const RegionCode* g_region = nullptr;
+
+const RegionCode* findRegion(const std::string& gameId) {
+    for (const RegionCode* const* r = g_regions; *r; r++)
+        if (gameId == (*r)->id) return *r;
+    return nullptr;
+}
+
+void selectRegion(const RegionCode* r) {
+    if (g_region) fatal("selectRegion: %s is running already", g_region->id);
+    g_region = r;
+    tableInit();
+    logf("boot", "release: %s (%s), %u recompiled functions, %u addresses translated", regionName(r->id), r->id, r->funcCount,
+         r->addrCount);
+}
+
+const char* regionId() { return g_region ? g_region->id : ""; }
+bool regionUsa() { return g_region && !strcmp(g_region->id, "GSWE64"); }
+
+const char* regionName(const std::string& gameId) {
+    if (gameId == "GSWE64") return "USA";
+    if (gameId == "GSWP64") return "Europe";
+    if (gameId == "GSWJ13") return "Japan";
+    return "";
+}
+
+std::string regionList() {
+    std::string s;
+    for (const RegionCode* const* r = g_regions; *r; r++) {
+        if (!s.empty()) s += r[1] ? ", " : " or ";
+        s += std::string(regionName((*r)->id)) + " (" + (*r)->id + ")";
+    }
+    return s;
+}
+
+bool regionAddrKnown(u32 usa, u32* here) {
+    if (!g_region) fatal("game address %08X asked for before the release is known", usa);
+    if (!g_region->addrCount) {  // the USA release
+        if (here) *here = usa;
+        return true;
+    }
+    const AddrPair* b = g_region->addrMap;
+    const AddrPair* e = b + g_region->addrCount;
+    const AddrPair* it = std::lower_bound(b, e, usa, [](const AddrPair& p, u32 a) { return p.usa < a; });
+    if (it == e || it->usa != usa) return false;
+    if (here) *here = it->here;
+    return true;
+}
+
+u32 regionAddr(u32 usa) {
+    u32 v;
+    if (!regionAddrKnown(usa, &v))
+        fatal("%s: no counterpart of the USA address %08X (config/%s/addrmap.txt, tools/region_match.py)", g_region->id, usa,
+              g_region->id);
+    return v;
+}
+
+bool inGameCode(u32 a) {
+    if (!g_region) return false;
+    for (const CodeRange* r = g_region->code; r->end; r++)
+        if (a >= r->start && a < r->end) return true;
+    return false;
+}
+
+GuestFn origFn(const char* hleName) {
+    if (!g_region) fatal("hook %s called before the release is known", hleName);
+    for (const HleOrig* h = g_region->hleOrig; h->name; h++)
+        if (!strcmp(h->name, hleName)) return h->fn;
+    fatal("%s: no translated body for the hook %s", g_region->id, hleName);
+}
+
 void tableInit() {
-    std::vector<FuncEntry> all(g_funcTable, g_funcTable + g_funcCount);
+    if (!g_region) fatal("tableInit before selectRegion");
+    std::vector<FuncEntry> all(g_region->funcs, g_region->funcs + g_region->funcCount);
     std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.addr < b.addr; });
     for (size_t i = 0; i < all.size();) {
         size_t j = i + 1;
@@ -43,7 +115,7 @@ void tableInit() {
         s_regions.push_back(std::move(r));
         i = j;
     }
-    for (const FuncEntry* e = g_origTable; e->fn; e++) s_orig.push_back({e->addr, e->fn});
+    for (const FuncEntry* e = g_region->orig; e->fn; e++) s_orig.push_back({e->addr, e->fn});
 }
 
 GuestFn lookupFn(u32 addr) {

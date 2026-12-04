@@ -267,7 +267,12 @@ std::string modTimeText(uint32_t secs) {
     return b;
 }
 
-bool isOurs(const uint8_t* entry) { return memcmp(entry, "GSWE64", 6) == 0; }
+// the release the disc is (Dolphin keeps each region's saves apart: GC\USA, GC\EUR, GC\JAP)
+bool isOurs(const uint8_t* entry) { return memcmp(entry, currentGameId().c_str(), 6) == 0; }
+const char* dolphinRegion() {
+    const std::string id = currentGameId();
+    return id == "GSWP64" ? "EUR" : id == "GSWJ13" ? "JAP" : "USA";
+}
 
 void addSave(DolphinScan& s, std::vector<uint8_t> gci, const std::string& where, const fs::path& from) {
     for (const auto& o : s.saves)
@@ -303,11 +308,13 @@ void scanRawCard(DolphinScan& s, const fs::path& file, const std::string& label)
         if (isOurs(g.data())) addSave(s, std::move(g), label, file);
 }
 
-// "...\MemoryCardA.raw" -> also "...\MemoryCardA.USA.raw" (Dolphin adds the region)
+// "...\MemoryCardA.raw" -> also "...\MemoryCardA.USA.raw" (Dolphin adds the region: USA, EUR, JAP)
 std::vector<fs::path> rawCardNames(const fs::path& p) {
     std::vector<fs::path> v{p};
     const std::string stem = str(p.stem());
-    if (lower(stem).find(".usa") == std::string::npos) v.push_back(p.parent_path() / u8p(stem + ".USA" + str(p.extension())));
+    const std::string region = dolphinRegion();
+    if (lower(stem).find("." + lower(region)) == std::string::npos)
+        v.push_back(p.parent_path() / u8p(stem + "." + region + str(p.extension())));
     return v;
 }
 
@@ -321,7 +328,7 @@ void scanUserDir(DolphinScan& s, const fs::path& user) {
     for (int slot = 0; slot < 2; slot++) {
         const char letter = char('A' + slot);
         const std::string slotName = std::string("Card ") + letter;
-        std::vector<fs::path> gciDirs{user / "GC" / "USA" / slotName};
+        std::vector<fs::path> gciDirs{user / "GC" / dolphinRegion() / slotName};
         const std::string gciOverride = get(slot ? "Core.GCIFolderBPath" : "Core.GCIFolderAPath");
         if (!gciOverride.empty()) gciDirs.push_back(u8p(gciOverride));
         for (const auto& d : gciDirs) scanGciFolder(s, d, "Dolphin's card " + std::string(1, letter));
@@ -359,7 +366,8 @@ void scanUserDir(DolphinScan& s, const fs::path& user) {
 }
 
 void readCodes(std::vector<Code>& codes, const fs::path& dir) {
-    for (const char* name : {"GSW.ini", "GSWE64.ini", "GSWE64r0.ini"}) {
+    const std::string id = currentGameId();
+    for (const std::string& name : {std::string("GSW.ini"), id + ".ini", id + "r0.ini"}) {
         std::string text;
         if (readText(dir / name, text)) parseCodeIni(text, codes);
     }

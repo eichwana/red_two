@@ -118,4 +118,13 @@ void hle_AISrcInit(Ctx&) {
     wr32(kAiCr, rd32(kAiCr) & ~0x03u);           // 32 kHz, PSTAT off
 }
 
+// The newer SDK of the European and Japanese discs (config/<ID>/hooks.txt): OSInit sets the BATs
+// for 24 or 48 MiB of RAM through RealMode (r3: Config24MB / Config48MB), which returns from user
+// mode into the routine with translation off (rfi) and the routine back to the caller with another
+// rfi. The runtime maps the console's memory itself (MEM1 at 0x80000000 / 0xC0000000): nothing to do.
+void hle_RealMode(Ctx& c) {
+    static bool logged = false;
+    if (!logged) logged = true, logf("boot", "the SDK's BAT setup (RealMode -> %08X) skipped: memory is mapped already", c.r[3]);
+}
+
 }  // namespace rt

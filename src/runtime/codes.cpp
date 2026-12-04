@@ -66,13 +66,12 @@ u32 asBits(float f) {
     return v;
 }
 
-// Where Rogue Leader (GSWE64) keeps code: the exception vectors, the main DOL's text, and the
-// game's text in its virtual memory. (0x80001800-0x80003000, where Dolphin puts its code
-// handler, is free memory here: writes there are data.)
+// Where Rogue Leader keeps code: the exception vectors, the main DOL's text, and the game's text
+// in its virtual memory (the release's code sections, inGameCode). (0x80001800-0x80003000, where
+// Dolphin puts its code handler, is free memory here: writes there are data.)
 bool isCodeAddr(u32 a) {
     if (a >= 0xC0000000u && a < 0xC1800000u) a -= 0x40000000u;
-    return (a >= 0x80000100u && a < 0x80001800u) || (a >= 0x80003100u && a < 0x8005C360u) ||
-           (a >= 0x7FC00000u && a < 0x7FD9E2F0u);
+    return (a >= 0x80000100u && a < 0x80001800u) || inGameCode(a);
 }
 
 std::string hex8(u32 v) {
@@ -744,11 +743,18 @@ std::string codesPath() {
     if (const char* p = getenv("R2_CODES")) return p;
     if (envFlag("R2_BACKGROUND") || envFlag("R2_HEADLESS") || getenv("R2_INPUT")) return {};
     const std::string u = userDir();
-    return u.empty() ? std::string() : u + "codes.ini";
+    // codes are written for one release's memory: codes.ini for the USA disc, codes_<game ID>.ini
+    // for the others (GSWP64, GSWJ13)
+    const std::string id = currentGameId();
+    return u.empty() ? std::string() : u + (id == "GSWE64" ? std::string("codes.ini") : "codes_" + id + ".ini");
 }
 
 void codesInit() {
     const std::string path = codesPath();
+    {
+        std::lock_guard lk(s_mutex);
+        s_codes.clear();  // (again once the disc is known: another release has its own file)
+    }
     if (path.empty()) return;
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return;

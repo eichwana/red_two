@@ -114,9 +114,9 @@ int s_nextId = 0;
 u32 s_addrInitContextOrig = 0, s_addrSaveContext = 0;
 
 u32 symAddr(const char* name) {
-    for (const SymName* s = g_symNames; s->name; s++)
+    for (const SymName* s = g_region->names; s->name; s++)
         if (!strcmp(s->name, name)) return s->addr;
-    fatal("symbol %s missing from config/GSWE64/symbols.txt", name);
+    fatal("symbol %s missing from config/GSWE64/symbols.txt (or no %s address for it)", name, g_region->id);
 }
 
 IrqFrame* frameAlloc() {

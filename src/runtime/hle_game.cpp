@@ -1,5 +1,5 @@
 // Game-side hooks (hooks.txt) for the port's options: frame rate, skips, cheats (settings.h).
-#include "funcs.h"
+#include "table.h"
 #include "runtime.h"
 #include "discord.h"
 #include "gyro.h"
@@ -26,7 +26,7 @@ namespace rt {
 // higher retrace rate (settings fps) it would keep stepping 1/59.94 s per frame and run fast,
 // so there the delta is the real time since the previous frame.
 static void frameDelta(Ctx& c) {
-    f_7FD46244_orig(c);
+    ORIG(GameFrameDelta)(c);
     const double hz = viRate();
     if (hz < 60.5) return;  // 59.94 Hz: the game's own measure
     // Real time rather than retraces: those can fire late when the host is busy, which would
@@ -47,13 +47,13 @@ static bool s_craftLastIsCraft = false;
 static u32 playerCraft() {
     u32& last = s_craftLast;
     bool& lastIsCraft = s_craftLastIsCraft;
-    const u32 p = rd32(0x7FDEFE14);
+    const u32 p = rd32(GA(0x7FDEFE14u));
     if (p != last) {
         last = p;
         lastIsCraft = false;
         const u32 vt = p ? rd32(p + 0x80) : 0;
         if (vt >= 0x7F000000 && vt < 0x81800000)
-            for (u32 o = 0; o < 0x400 && !lastIsCraft; o += 4) lastIsCraft = rd32(vt + o) == 0x7FC3E528;
+            for (u32 o = 0; o < 0x400 && !lastIsCraft; o += 4) lastIsCraft = rd32(vt + o) == GA(0x7FC3E528u);
     }
     return lastIsCraft ? p : 0;
 }
@@ -158,8 +158,8 @@ CutsceneSkipOverlay cutsceneSkipOverlay() {
 // by holding B. The credits (13), the ending credits (14), the audio test (23) and front-end
 // screens 0x23 / 0x24 stand alone: holding B leaves them through the game's own exit.
 static bool standaloneScene() {
-    const u32 scene = rd32(0x7FDE822C);
-    const u8 screen = u8(rd8(0x800962EF));  // r13-19121: the front end's screen (0x15 boot, 0x04 title)
+    const u32 scene = rd32(GA(0x7FDE822Cu));
+    const u8 screen = u8(rd8(GA(0x800962EFu)));  // r13-19121: the front end's screen (0x15 boot, 0x04 title)
     return scene == 13 || scene == 14 || scene == 23 || screen == 0x23 || screen == 0x24;
 }
 
@@ -171,14 +171,14 @@ void hle_SceneSkipAllowed(Ctx& c) {
         c.r[3] = 1;
         return;
     }
-    f_7FD56FD8_orig(c);
+    ORIG(SceneSkipAllowed)(c);
     if (standaloneScene()) return;
-    if (settings::get().skipCutscenes && (c.r[3] & 0xFF) && rd8(0x800962EF) != 5) {
+    if (settings::get().skipCutscenes && (c.r[3] & 0xFF) && rd8(GA(0x800962EFu)) != 5) {
         static u32 lastScene = ~0u;
-        if (const u32 scene = rd32(0x7FDE822C); scene != lastScene) {
+        if (const u32 scene = rd32(GA(0x7FDE822Cu)); scene != lastScene) {
             lastScene = scene;
             logf("skip", "scene %u: the game's own skip (A) held back, hold B to skip (mode %u, screen %02X)", scene,
-                 rd32(0x7FDE8254), rd8(0x800962EF));
+                 rd32(GA(0x7FDE8254u)), rd8(GA(0x800962EFu)));
         }
         c.r[3] = 0;
         std::lock_guard lk(s_skipUi.mu);
@@ -197,8 +197,8 @@ void hle_SceneSkipAllowed(Ctx& c) {
 // the loading screen). From ZeDctr's Red Two Plus fork; without the setting, holding B skips the
 // intro once.
 static bool bootScreen() {
-    const u32 mode = rd32(0x7FDE8254);
-    return (mode == 5 && rd32(0x7FDE822C) == 22) || (mode == 6 && rd8(0x800962EF) == 0x15);
+    const u32 mode = rd32(GA(0x7FDE8254u));
+    return (mode == 5 && rd32(GA(0x7FDE822Cu)) == 22) || (mode == 6 && rd8(GA(0x800962EFu)) == 0x15);
 }
 static bool s_bootSkipStopped = false;  // ran kSkipMaxSeconds: not again until the boot is over
 
@@ -231,13 +231,19 @@ void hle_GameFrameDelta(Ctx& c) {
     // the legal notice (mode 0) and the black screen before the intro (mode 5, screen 22) wait
     // out countdowns of their own once the loading is done. Cut short (0x7FDE8660 kept just
     // above 0 so its end, 0x7FD4CFDC(0x7D0), still runs this frame).
-    const u32 mode = rd32(0x7FDE8254);
-    const bool inBootSplash = c.lr == 0x7FC03BDCu && mode == 0;
-    const bool inPreIntroLoad = c.lr == 0x7FC03BDCu && mode == 5 && rd32(0x7FDE8258) == 22;
+    const u32 mode = rd32(GA(0x7FDE8254u));
+    const bool inBootSplash = c.lr == GA(0x7FC03BDCu) && mode == 0;
+    const bool inPreIntroLoad = c.lr == GA(0x7FC03BDCu) && mode == 5 && rd32(GA(0x7FDE8258u)) == 22;
     if ((inPreIntroLoad && (s.fastDisc || s.skipLogos)) || (inBootSplash && s.skipLogos)) {
-        if (s2d(rd32(0x7FDE85C8)) > 0.0) wr32(0x7FDE85C8, 0);
-        if (s2d(rd32(0x7FDE8660)) > 0.001) wr32(0x7FDE8660, d2s(rsingle(0.001)));
+        if (s2d(rd32(GA(0x7FDE85C8u))) > 0.0) wr32(GA(0x7FDE85C8u), 0);
+        if (s2d(rd32(GA(0x7FDE8660u))) > 0.001) wr32(GA(0x7FDE8660u), d2s(rsingle(0.001)));
     }
+    // The European disc's boot question "Do you want to display the game in 60 Hz mode?" (shown
+    // since the port turns EuRGB60 on, hw.cpp sramInit; 0x7FC03DE8 in GSWP64): 10 s of its own
+    // countdown with Yes highlighted, then that answer. Skip intro logos takes it at once. Its
+    // state is GSWP64's 0x7FDE9708 (the USA disc has no such screen): +41 shown, +48 seconds left.
+    if (s.skipLogos && !strcmp(regionId(), "GSWP64") && rd8(NATIVE(0x7FDE9731u)) && s2d(rd32(NATIVE(0x7FDE9738u))) > 0.0)
+        wr32(NATIVE(0x7FDE9738u), 0);
 
     static double skipHold = 0.0;  // seconds B has been held
     static bool skipBootOnce = false;
@@ -363,11 +369,11 @@ void hle_GameFrameDelta(Ctx& c) {
                 n = u32(atoi(c1 + 1));
                 if (const char* c2 = strchr(c1 + 1, ':')) r = u32(atoi(c2 + 1));
             }
-            constexpr u32 kGame = 0x7FDE8000;
-            if (rd8(kGame + 0x21A) == 0) {
-                wr8(kGame + 0x271, r == 0 ? 1 : 0);
-                wr32(kGame + 0x274, n + 1);
-                wr8(kGame + 0x21A, 1);
+            // the game object 0x7FDE8000: +0x21A ends the mission, +0x271 failed, +0x274 the reason
+            if (rd8(GA(0x7FDE821Au)) == 0) {
+                wr8(GA(0x7FDE8271u), r == 0 ? 1 : 0);
+                wr32(GA(0x7FDE8274u), n + 1);
+                wr8(GA(0x7FDE821Au), 1);
                 logf("test", "R2_MISSION_WIN: end-mission action {2F 01 %02X %02X} after %.0f s of flight", r, n, flown);
             }
         }
@@ -382,7 +388,7 @@ void hle_GameFrameDelta(Ctx& c) {
     // sit left of the centered text and were moved out to the left (by the 4:3 margin, 240 px
     // at 1080p). GameState 0x7FDE8668 (setter 0x7FC03CD8): 0 in play, 2 paused (0x7FCD95D4,
     // back to 0 at 0x7FCD96B8), 3 in front-end loops; found diffing dumps flying / paused.
-    const bool inPlay = rd32(0x7FDE8668) == 0;
+    const bool inPlay = rd32(GA(0x7FDE8668u)) == 0;
     // gyro aiming steers only the craft in flight: menus, the pause screen and cutscenes read the
     // main stick too
     gyro::setFlight(flyingFrames > 0 && inPlay && !s_skip);
@@ -400,9 +406,9 @@ void hle_GameFrameDelta(Ctx& c) {
     // exists), else none (loading, the results).
     {
         using discord::Phase;
-        const u32 gameState = rd32(0x7FDE8668);
+        const u32 gameState = rd32(GA(0x7FDE8668u));
         Phase phase = Phase::None;
-        if (bootScreen() || rd8(0x800962EF) == 5) phase = Phase::FrontEnd;
+        if (bootScreen() || rd8(GA(0x800962EFu)) == 5) phase = Phase::FrontEnd;
         else if (craft && gameState == 2 && !s_skip) phase = Phase::Paused;
         else if (cinematic || s_skip) phase = Phase::Cutscene;
         else if (gameState == 3) phase = Phase::FrontEnd;
@@ -459,10 +465,10 @@ void setGameAspect(double aspect) {
     // as the radar globe's, aim off-center; Aurora keeps that offset in the 4:3 HUD layout.
     // 0x8009935C, the HUD's own MTXPerspective calls, stays 4:3.)
     static const u32 kCameraAspect[] = {
-        0x80096C64,  // 0x7FC150B0: camera object defaults (+0x274)
-        0x80099444,  // 0x7FCD3C38: camera object (+0x58)
-        0x800994F4,  // 0x7FCD771C
-        0x80099548,  // 0x7FCDA190: the world camera
+        GA(0x80096C64u),  // 0x7FC150B0: camera object defaults (+0x274)
+        GA(0x80099444u),  // 0x7FCD3C38: camera object (+0x58)
+        GA(0x800994F4u),  // 0x7FCD771C
+        GA(0x80099548u),  // 0x7FCDA190: the world camera
     };
     u32& written = s_aspectWritten;
     const float f = float(aspect);
@@ -527,10 +533,10 @@ void hle_CameraHFovAtan(Ctx& c) {
     static const bool keepCap = envFlag("R2_HFOV_CAP");  // tests: the game's 90-degree cap
     if (s_wideVolume && !keepCap && std::abs(c.f[1]) > 1.0) {
         c.f[1] = std::clamp(c.f[1], -kMaxHalfTan, kMaxHalfTan);
-        f_8005348C(c);
+        dispatch(c, GA(0x8005348Cu));
         return;
     }
-    f_7FC8DE3C_orig(c);
+    ORIG(CameraHFovAtan)(c);
 }
 
 // MTXPerspective (SDK 0x8002FEA4; fovY f1, aspect f2, near f3, far f4). The HUD's cameras (the
@@ -542,7 +548,7 @@ void hle_MTXPerspective(Ctx& c) {
     const double aspect = c.f[2];
     const double display = s_displayAspect.load(std::memory_order_relaxed);
     if (std::abs(aspect - display) >= 0.0005 && oldGameAspect(aspect)) c.f[2] = c.ps1[2] = rsingle(display);
-    f_8002FEA4_orig(c);
+    ORIG(MTXPerspective)(c);
 }
 
 void hle_CameraSetup(Ctx& c) {
@@ -578,7 +584,7 @@ void hle_CameraSetup(Ctx& c) {
     }
     static const bool gameCulling = envFlag("R2_GAME_CULLING");
     if (gameCulling || display < 4.0 / 3.0 + 0.01 || !(aspect > 0.5 && aspect < 8.0) || !(fov > 1.0 && fov < 170.0)) {
-        f_7FC14CEC_orig(c);
+        ORIG(CameraSetup)(c);
         return;
     }
     const u32 view = c.r[3];
@@ -614,10 +620,10 @@ void hle_CameraSetup(Ctx& c) {
         c.r[4] = matrix;
         c.f[1] = c.ps1[1] = rsingle(base * wider / taller);
         c.f[2] = c.ps1[2] = rsingle(std::min(2.0 * std::atan(std::tan(fov * 0.5 * kRad) * taller) / kRad, 170.0));
-        f_7FC14CEC_orig(c);
+        ORIG(CameraSetup)(c);
     };
     if (widened && margin == 1.0) {
-        f_7FC14CEC_orig(c);
+        ORIG(CameraSetup)(c);
         return;
     }
     // Outside missions the horizontal fov stays the screen's (see above); in missions it takes
@@ -647,7 +653,7 @@ void hle_CameraSetup(Ctx& c) {
     c.r[3] = view;
     c.r[4] = view + 0xA4;
     c.r[5] = view + 0xE4;
-    f_7FC14B8C(c);
+    dispatch(c, GA(0x7FC14B8Cu));
 }
 
 // The terrain's span array. TerrainSetup (0x7FD89210) allocates it at a mission's start with
@@ -662,7 +668,7 @@ void hle_CameraSetup(Ctx& c) {
 // The heightmap terrain's visible-tile list (HeightTerrainLists 0x7FD8AA18, this return address)
 // gets kTileListScale times its 0xC000 bytes too: hle_HeightTerrainTiles.
 constexpr u32 kSpanRowsScale = 8;
-constexpr u32 kTileListRet = 0x7FD8AA58u, kTileListBytes = 0xC000, kTileListScale = 5;
+constexpr u32 kTileListRet = 0x7FD8AA58u, kTileListBytes = 0xC000, kTileListScale = 5;  // (USA address)
 static u32 s_tileListRecords = kTileListBytes / 12;
 static u32 s_heightRowsExtra = 0;  // rows hle_TerrainRows added for HeightTerrainSetup's block
 
@@ -679,7 +685,7 @@ static u32 s_heightRowsExtra = 0;  // rows hle_TerrainRows added for HeightTerra
 // HeapFree of it frees the original. One slot per table: a mission sets each up once.
 struct PortTable {
     const char* name;
-    u32 lr;                // HeapAlloc's return address in the table's setup
+    u32 lrUsa;             // HeapAlloc's return address in the table's setup (USA; regionAddr)
     u32 offset, room;      // the slot in the port arena (data at kPortArena + offset)
     u32 block = 0, size = 0;  // the game's own (original-size) block, the enlarged size
 };
@@ -693,30 +699,30 @@ static_assert(0x40100 + kTileListBytes * kTileListScale <= kPortScratch - kPortA
 void hle_HeapAlloc(Ctx& c) {
     const u32 lr = c.lr;
     u32 original = 0, enlarged = 0;
-    if (lr == 0x7FD893E8u) [[unlikely]] {
+    if (lr == GA(0x7FD893E8u)) [[unlikely]] {
         original = c.r[3], enlarged = c.r[3] * kSpanRowsScale;
         logf("wide", "terrain span array: room for %u rows instead of %u", enlarged / 4, original / 4);
-    } else if (lr == kTileListRet && c.r[3] == kTileListBytes) [[unlikely]] {
+    } else if (lr == GA(kTileListRet) && c.r[3] == kTileListBytes) [[unlikely]] {
         original = c.r[3], enlarged = c.r[3] * kTileListScale;
         s_tileListRecords = enlarged / 12;
         logf("wide", "heightmap terrain: room for %u visible tiles instead of %u", s_tileListRecords, original / 12);
-    } else if (lr == 0x7FD8A3C8u && s_heightRowsExtra && c.r[3] > s_heightRowsExtra * 6) [[unlikely]] {
+    } else if (lr == GA(0x7FD8A3C8u) && s_heightRowsExtra && c.r[3] > s_heightRowsExtra * 6) [[unlikely]] {
         // rows * 6 + n * 86 bytes: the table (4 bytes a row), a 2-byte array by rows, records
         enlarged = c.r[3], original = c.r[3] - s_heightRowsExtra * 6;
         s_heightRowsExtra = 0;
     }
     PortTable* t = nullptr;
     for (auto& e : s_portTables)
-        if (enlarged && e.lr == lr) t = &e;
+        if (enlarged && regionAddr(e.lrUsa) == lr) t = &e;
     if (!t || enlarged > t->room) [[likely]] {
         if (t) logf("wide", "%s: %u bytes do not fit the port's %u: taken from the game's heap", t->name, enlarged, t->room);
         if (enlarged) c.r[3] = enlarged;
-        f_800070C4_orig(c);
+        ORIG(HeapAlloc)(c);
         return;
     }
     const u32 flags = c.r[4];
     c.r[3] = original;
-    f_800070C4_orig(c);  // the game's own block, as on hardware
+    ORIG(HeapAlloc)(c);  // the game's own block, as on hardware
     const u32 block = c.r[3];
     if (!block) return;  // out of memory: the game's own handling
     if (t->block) logf("wide", "%s: the previous one (game block %08X) was never freed", t->name, t->block);
@@ -746,7 +752,7 @@ void hle_HeapAlloc(Ctx& c) {
 // instead of to OSFreeToHeap (they are in none of the SDK's lists). First fit by address, like
 // OSAlloc. Logged as "heap" lines with HeapAlloc's caller; kept in save states (version 4).
 constexpr u32 kHeapExtBase = 0x80000000u + kMem1Size, kHeapExtEnd = 0x80000000u + kMem1Mapped;
-constexpr u32 kMem1HeapRecord = 0x80068088u;
+#define kMem1HeapRecord GA(0x80068088u)  // (GA: the release's address, once the game runs)
 static std::map<u32, u32> s_extFree, s_extUsed;  // cell address -> cell size (header included)
 static u32 s_extInUse = 0, s_extPeak = 0;
 struct ExtCell {
@@ -801,7 +807,7 @@ static void heapExtFree(u32 p) {
 void hle_HeapAllocFrom(Ctx& c) {
     const u32 heap = c.r[3], size = c.r[4], report = c.r[5];
     if (heap != kMem1HeapRecord || !report) {
-        f_80006CD0_orig(c);
+        ORIG(HeapAllocFrom)(c);
         return;
     }
     // R2_HEAP_EXT_TEST=<n> (tests): every n-th of these goes to the extension with the heap not
@@ -813,7 +819,7 @@ void hle_HeapAllocFrom(Ctx& c) {
     static u32 testCount = 0;
     if (!testEvery || ++testCount % testEvery) {
         c.r[5] = 0;  // no report yet: the extension may take it
-        f_80006CD0_orig(c);
+        ORIG(HeapAllocFrom)(c);
         if (c.r[3]) return;
     }
     // HeapAlloc's frame is r1 (stwu -0x30): its caller's return address was saved at +0x34
@@ -832,7 +838,7 @@ void hle_HeapAllocFrom(Ctx& c) {
     logf("heap", "MEM1 heap full and the heap extension too (%u bytes for %08X, %u KiB in use)", size, caller,
          s_extInUse >> 10);
     c.r[3] = heap, c.r[4] = size, c.r[5] = report;
-    f_80006CD0_orig(c);  // the game's own report, and 0
+    ORIG(HeapAllocFrom)(c);  // the game's own report, and 0
 }
 
 // HeapFree (0x80007270, ptr r3): a port table's block frees the game's own; a block of the heap
@@ -855,7 +861,7 @@ void hle_HeapFree(Ctx& c) {
         c.r[3] = t->block;
         t->block = 0, t->size = 0;
     }
-    f_80007270_orig(c);
+    ORIG(HeapFree)(c);
 }
 
 // The heightmap terrain (Hoth and the other ground missions; state 0x7FDF5E60) has the same
@@ -876,8 +882,8 @@ void hle_HeapFree(Ctx& c) {
 constexpr u32 kHeightRowsScale = 8;
 void hle_TerrainRows(Ctx& c) {
     const u32 lr = c.lr;
-    f_7FC92B7C_orig(c);
-    if (lr == 0x7FD8A308u) {
+    ORIG(TerrainRows)(c);
+    if (lr == GA(0x7FD8A308u)) {
         logf("wide", "heightmap terrain: room for %u rows instead of %u", c.r[3] * kHeightRowsScale, c.r[3]);
         s_heightRowsExtra = c.r[3] * (kHeightRowsScale - 1);  // its block comes from the port (hle_HeapAlloc)
         c.r[3] *= kHeightRowsScale;
@@ -888,8 +894,8 @@ void hle_TerrainRows(Ctx& c) {
 // Logs the most used so far (every 8 more) and, once, a footprint the table cannot hold.
 static u32 s_heightRowsMax = 0;
 void hle_HeightTerrainSpans(Ctx& c) {
-    f_7FCBD92C_orig(c);
-    constexpr u32 kState = 0x7FDF5E60;
+    ORIG(HeightTerrainSpans)(c);
+    const u32 kState = GA(0x7FDF5E60u);
     const u32 used = rd32(kState + 0x23C) + 1, rows = rd32(kState + 0x240);
     if (used >= s_heightRowsMax + 8 || (used > rows && s_heightRowsMax <= rows)) {
         logf("wide", "heightmap terrain: %u of %u span rows used%s", used, rows,
@@ -909,8 +915,8 @@ void hle_HeightTerrainSpans(Ctx& c) {
 // count the list cannot hold.
 static u32 s_tilesMax = 0;
 void hle_HeightTerrainTiles(Ctx& c) {
-    f_7FCC0A00_orig(c);
-    constexpr u32 kState = 0x7FDF5E60;
+    ORIG(HeightTerrainTiles)(c);
+    const u32 kState = GA(0x7FDF5E60u);
     const u32 buckets = rd32(kState + 0xBC);
     if (!buckets) return;
     u32 used = 0;
@@ -945,7 +951,7 @@ static void mawGateWalls(u32 list) {
         if (w == 0xFFFFFFFFu) break;
         const u32 index = w & 0xFFFF;
         if (!index) continue;
-        if (!table) table = rd32(rd32(0x7FDECF10) + 0x54);  // read as the game does, for a list with entries
+        if (!table) table = rd32(rd32(GA(0x7FDECF10u)) + 0x54);  // read as the game does, for a list with entries
         const u32 rec = rd32(table + (index - 1) * 4);
         if (rd32(rec) != 0x001F0600u || rd32(rec + 0x48) != 0) continue;
         const u32 id = rd32(rec + 4) >> 16;
@@ -964,7 +970,7 @@ static void mawGateWalls(u32 list) {
 
 void hle_AreaTriggerUpdate(Ctx& c) {
     if (const u32 list = rd32(c.r[3] + 0x34)) mawGateWalls(list);
-    f_7FC23008_orig(c);
+    ORIG(AreaTriggerUpdate)(c);
 }
 
 // Prisons of the Maw's force field: two hexagons (OBJmawShieldCore, vtable 0x7FDD1CD0; a list
@@ -982,7 +988,7 @@ void hle_AreaTriggerUpdate(Ctx& c) {
 void hle_MawShieldPanelHit(Ctx& c) {
     const u32 core = c.r[5] - 0xA8;
     const u32 n = rd32(core + 0xE0);
-    if (rd32(core + 0x80) == 0x7FDD1CD0u && n >= 3 && n <= 6) {
+    if (rd32(core + 0x80) == GA(0x7FDD1CD0u) && n >= 3 && n <= 6) {
         u32 open = 0, panel = n;  // open: panels with a disabled generator (bit i: generators i, i+1)
         for (u32 i = 0; i < n; i++) {
             const u32 next = (i + 1) % n;
@@ -1006,7 +1012,7 @@ void hle_MawShieldPanelHit(Ctx& c) {
             return;
         }
     }
-    f_7FD02CC0_orig(c);
+    ORIG(MawShieldPanelHit)(c);
 }
 
 // Perfect mission stats (settings). The mission's running stats live at 0x7FDF04F0 (StatsReset
@@ -1027,20 +1033,20 @@ void hle_MawShieldPanelHit(Ctx& c) {
 // Dolphin's "Disable Dithering" code (it zeroes this byte and the pattern's mode word). The
 // pattern is not zero-mean: it also brightened the picture (~10/255 in Hoth's sky).
 void hle_DitherStrength(Ctx& c) {
-    f_7FD345CC_orig(c);
+    ORIG(DitherStrength)(c);
     if (!settings::get().gameDither) c.r[3] = 0;
 }
 
 void hle_MissionResults(Ctx& c) {
     const u32 rec = c.r[4];
-    f_7FD76514_orig(c);
+    ORIG(MissionResults)(c);
     if (!settings::get().perfectStats) return;
-    constexpr u32 kStats = 0x7FDF04F0;
+    const u32 kStats = GA(0x7FDF04F0u);
     const u32 enemies = std::max(rd32(kStats + 0x10), rd32(kStats + 0x14));
     wr32(rec + 0x00, fbits(1.25f / 60.f));  // 1.25 s: shown as 0:01, compared in whole seconds
     wr16(rec + 0x04, std::min<u32>(enemies, 0xFFFF));
     wr16(rec + 0x06, 100);
-    if (rd8(0x800962EC) != 15) wr16(rec + 0x08, 0);  // the mission (r13-0x4AB4)
+    if (rd8(GA(0x800962ECu)) != 15) wr16(rec + 0x08, 0);  // the mission (r13-0x4AB4)
     wr32(rec + 0x0C, 0);
     wr32(rec + 0x10, fbits(100.f));
     logf("cheat", "perfect mission stats: 0:01, %u enemies destroyed, 100%% accuracy, nothing lost, 100%% targeting computer",
@@ -1094,7 +1100,7 @@ void hle_TargetingPass(Ctx& c) {
         logf("wide", "targeting computer screen drawn in screen space");
     }
     gatherBp(0x7E5C5201);
-    f_7FCD7D28_orig(c);
+    ORIG(TargetingPass)(c);
     gatherBp(0x7E5C5200);
 }
 
@@ -1112,7 +1118,7 @@ void hle_ReticleDraw(Ctx& c) {
         logf("wide", "flight reticle drawn in screen space");
     }
     gatherBp(0x7E5C5221);
-    f_7FC6BFA8_orig(c);
+    ORIG(ReticleDraw)(c);
     gatherBp(0x7E5C5220);
 }
 
@@ -1123,7 +1129,7 @@ void hle_ReticleDraw(Ctx& c) {
 // stretches draws inside this bracket out to the screen's edges.
 void hle_CutsceneVideoDraw(Ctx& c) {
     gatherBp(0x7E5C5211);
-    f_7FD68C54_orig(c);
+    ORIG(CutsceneVideoDraw)(c);
     gatherBp(0x7E5C5210);
 }
 
@@ -1131,11 +1137,11 @@ void hle_CutsceneVideoDraw(Ctx& c) {
 // (3 ships at a mission start; at 1 it ends the game instead: 0x800962EF = 0x21, mode 6) and
 // returns 1. With the cheat it reports the life lost without taking it.
 void hle_LoseLife(Ctx& c) {
-    if (settings::get().infiniteLives && rd8(0x800962EF) != 0x21) {
+    if (settings::get().infiniteLives && rd8(GA(0x800962EFu)) != 0x21) {
         c.r[3] = 1;
         return;
     }
-    f_7FD7648C_orig(c);
+    ORIG(LoseLife)(c);
 }
 
 // --- Passcodes and unlocks --------------------------------------------------------------------
@@ -1161,7 +1167,9 @@ void hle_LoseLife(Ctx& c) {
 // (applied from the per-frame update, an ordinary guest call: the block's VM page can fault in
 // there), so they end up in the game's save as if the codes had been entered.
 namespace {
-constexpr u32 kProgress = 0x7FE1C4A0, kCheatFlags = kProgress + 0x654, kUnlockFlags = kProgress + 0x658;
+#define kProgress GA(0x7FE1C4A0u)
+#define kCheatFlags (kProgress + 0x654)
+#define kUnlockFlags (kProgress + 0x658)
 constexpr u32 kCraftCodeBits = 0x0007FC00u | 0x00200000u;  // the craft passcodes' unlock bits
 struct Unlock {
     const char* name;
@@ -1257,7 +1265,7 @@ void hle_CraftMask(Ctx& c) {
     const bool all = settings::get().allCraft;
     const u32 v = all ? rd32(kUnlockFlags) : 0, add = all ? kCraftCodeBits & ~v : 0;
     if (add) wr32(kUnlockFlags, v | add);
-    f_7FCB9544_orig(c);
+    ORIG(CraftMask)(c);
     if (add) wr32(kUnlockFlags, rd32(kUnlockFlags) & ~add);
     static u32 lastMission = ~0u, lastMask = ~0u;
     if (mission != lastMission || c.r[3] != lastMask) {
@@ -1271,22 +1279,22 @@ void hle_AllMissionsMedal(Ctx& c) {
         c.r[3] = 1;
         return;
     }
-    f_7FCB9458_orig(c);
+    ORIG(AllMissionsMedal)(c);
 }
 void hle_MissionMedal(Ctx& c) {
     if (settings::get().allCraft) {
         c.r[3] = 1;
         return;
     }
-    f_7FCB94E4_orig(c);
+    ORIG(MissionMedal)(c);
 }
 
 // Invincibility (settings): CraftDestroy (0x7FC3E528, a method every craft class shares) starts
 // a craft's explosion - whatever destroyed it, shots or a crash. The player's craft
 // (0x7FDEFE14) is spared.
 void hle_CraftDestroy(Ctx& c) {
-    if (settings::get().invincible && c.r[3] == rd32(0x7FDEFE14)) return;
-    f_7FC3E528_orig(c);
+    if (settings::get().invincible && c.r[3] == rd32(GA(0x7FDEFE14u))) return;
+    ORIG(CraftDestroy)(c);
 }
 
 // Infinite bombs: WeaponInit (0x7FC396D4) sets up each weapon of a craft - count (+0) and
@@ -1306,7 +1314,7 @@ static std::vector<WeaponRec> s_weapons;
 
 void hle_WeaponInit(Ctx& c) {
     const u32 weapon = c.r[3], craft = c.r[4], slot = c.r[5];
-    f_7FC396D4_orig(c);
+    ORIG(WeaponInit)(c);
     const u32 max = rd32(weapon + 4);
     for (WeaponRec& w : s_weapons)
         if (w.weapon == weapon) {  // re-initialized (respawn), or memory reused by another craft
@@ -1340,7 +1348,7 @@ static void keepAmmo() {
 // mission script) reads the count.
 void hle_WeaponUpdate(Ctx& c) {
     const u32 weapon = c.r[3], craft = c.r[4];
-    f_7FC39F24_orig(c);
+    ORIG(WeaponUpdate)(c);
     if (!settings::get().infiniteAmmo || !craft || craft != playerCraft()) return;
     for (WeaponRec& w : s_weapons)
         if (w.weapon == weapon && w.craft == craft) {
@@ -1539,8 +1547,8 @@ void writeGuestString(u32 addr, const char* s) {
 // (gfx/menu.cpp) while paused and for 2 s after a seek. Seeking needs each frame's place in the
 // file: a thread walks the frame headers (each frame starts with the next one's size).
 namespace {
-constexpr u32 kDocUpdateRet = 0x7FD71568u;  // MovieUpdate's call in the documentary screen
-constexpr u32 kDocDrawRet = 0x7FD712A4u;    // MovieEndDraw's call after its full-screen frame
+#define kDocUpdateRet GA(0x7FD71568u)  // MovieUpdate's call in the documentary screen
+#define kDocDrawRet GA(0x7FD712A4u)    // MovieEndDraw's call after its full-screen frame
 
 struct MovieIndex {
     std::mutex mu;
@@ -1616,32 +1624,32 @@ void movieNativeUi(Ctx& c, u32 menuObj, bool paused, int pauseSel) {
         writeGuestString(kStrPaused, "PAUSED");
         writeGuestString(kStrContinue, "CONTINUE");
         writeGuestString(kStrBack, "BACK");
-        c.r[3] = 0x7FDE3428u;  // (a string id of the front end's: the slots' template)
-        f_7FD58DD8(c);
+        c.r[3] = GA(0x7FDE3428u);  // (a string id of the front end's: the slots' template)
+        dispatch(c, GA(0x7FD58DD8u));
         const u32 tmpl = c.r[3];
         const auto initSlot = [&](u32 idx, double x, double y, double scale, u32 str, u8 r, u8 g, u8 b) {
             const u32 slot = slotBase + idx * 108u;
             c.r[3] = tmpl, c.r[4] = slot, c.r[5] = 0;
             c.f[1] = c.ps1[1] = rsingle(x);
             c.f[2] = c.ps1[2] = rsingle(y);
-            f_7FD58EF0(c);
+            dispatch(c, GA(0x7FD58EF0u));
             wr32(rd32(menuObj + 0x4508) + idx * 4u, 0xFFFFFFFFu);  // (no menu row)
             c.r[3] = slot, c.r[4] = str;
-            f_7FD3E418(c);
+            dispatch(c, GA(0x7FD3E418u));
             c.r[3] = slot, c.r[4] = 2;  // centered
-            f_7FD3E9C0(c);
+            dispatch(c, GA(0x7FD3E9C0u));
             c.r[3] = slot;
             c.f[1] = c.ps1[1] = rsingle(scale);
-            f_7FD3EA1C(c);
+            dispatch(c, GA(0x7FD3EA1Cu));
             c.r[3] = slot, c.r[4] = 1;  // the drop shadow of the game's own pause menu
             c.f[1] = c.ps1[1] = rsingle(2.0);
             c.f[2] = c.ps1[2] = rsingle(2.0);
             c.f[3] = c.ps1[3] = rsingle(0.75);
-            f_7FD3E9D4(c);
+            dispatch(c, GA(0x7FD3E9D4u));
             c.r[3] = slot, c.r[4] = 0, c.r[5] = r, c.r[6] = g, c.r[7] = b, c.r[8] = 0xFF;
-            f_7FD3EA00(c);
+            dispatch(c, GA(0x7FD3EA00u));
             c.r[3] = slot, c.r[4] = 0;
-            f_7FD3E9B8(c);
+            dispatch(c, GA(0x7FD3E9B8u));
         };
         initSlot(10, 320.0, 178.0, 0.85, kStrPaused, 0xFF, 0xE0, 0x60);
         initSlot(11, 320.0, 230.0, 0.62, kStrContinue, 0xFF, 0xFF, 0xFF);
@@ -1656,7 +1664,7 @@ void movieNativeUi(Ctx& c, u32 menuObj, bool paused, int pauseSel) {
         s_lastSel = -1;
         for (u32 idx = 10; idx <= 12; idx++) {
             c.r[3] = slotBase + idx * 108u, c.r[4] = paused ? 1 : 0;
-            f_7FD3E9B8(c);
+            dispatch(c, GA(0x7FD3E9B8u));
         }
     }
     if (paused) {
@@ -1670,7 +1678,7 @@ void movieNativeUi(Ctx& c, u32 menuObj, bool paused, int pauseSel) {
             else
                 c.r[5] = c.r[6] = c.r[7] = 0xFF;
             c.r[8] = 0xFF;
-            f_7FD3EA00(c);
+            dispatch(c, GA(0x7FD3EA00u));
         }
         s_lastSel = pauseSel;
     }
@@ -1704,10 +1712,10 @@ void moviePauseMouse(int sel, bool click) {
 }
 
 void hle_MovieUpdate(Ctx& c) {
-    if (c.lr != kDocUpdateRet) return f_7FD8300C_orig(c);  // cutscenes, SELECT MISSION's hologram
+    if (c.lr != kDocUpdateRet) return ORIG(MovieUpdate)(c);  // cutscenes, SELECT MISSION's hologram
     const u32 p = c.r[3];
     const u32 hdr = p ? rd32(p + 0x70) : 0;
-    const bool exiting = rd8(c.r[13] + 0xFFFFB590u) != 0;
+    const bool exiting = rd8(GA(0x80096330u)) != 0;
     static u32 lastPlayer = 0, logFrame = 0;
     static int pendingFrames = 0, lastDir = 0, pauseSel = 0, lastVert = 0;
     static u64 nextRepeatTb = 0, logTb = 0;
@@ -1718,7 +1726,7 @@ void hle_MovieUpdate(Ctx& c) {
             setAudioSpeed(1.0, false);
         }
         s_movieMenuObj = 0;
-        return f_7FD8300C_orig(c);
+        return ORIG(MovieUpdate)(c);
     }
     const u64 now = tbNow();
     s_fullscreenMovieTb.store(now, std::memory_order_relaxed);
@@ -1810,7 +1818,7 @@ void hle_MovieUpdate(Ctx& c) {
                     s_movieUi.lastActiveTb = 0;
                 }
                 s_fullscreenMovieTb.store(0, std::memory_order_relaxed);
-                return f_7FD8300C_orig(c);
+                return ORIG(MovieUpdate)(c);
             }
             if (s_moviePausedFlag) {
                 setAudioSpeed(1.0, true);
@@ -1894,8 +1902,8 @@ void hle_MovieUpdate(Ctx& c) {
         }
     }
     // above 59.94 Hz: the frame's real time instead of the screen's fixed 1/60 s
-    if (viRate() > 60.5) c.f[1] = c.ps1[1] = s2d(rd32(0x7FDE8288));
-    f_7FD8300C_orig(c);
+    if (viRate() > 60.5) c.f[1] = c.ps1[1] = s2d(rd32(GA(0x7FDE8288u)));
+    ORIG(MovieUpdate)(c);
 }
 
 // MovieEndDraw (0x7FD839A0): the documentary screen (0x13) calls it after its full-screen frame
@@ -1903,11 +1911,11 @@ void hle_MovieUpdate(Ctx& c) {
 // runs here over the video for the pause menu, with the other page's slots hidden meanwhile.
 void hle_MovieEndDraw(Ctx& c) {
     const u32 callerLr = c.lr;
-    f_7FD839A0_orig(c);
+    ORIG(MovieEndDraw)(c);
     if (callerLr != kDocDrawRet || !s_moviePausedFlag) return;
     const u32 menuObj = s_movieMenuObj;
     if (menuObj < 0x7FC00000u || menuObj >= 0x81800000u) return;
-    if (rd32(0x80096200) == 0 || rd32(0x80096220) == 0) return;
+    if (rd32(GA(0x80096200u)) == 0 || rd32(GA(0x80096220u)) == 0) return;
     GuestFrame frame(c);
     const u8 page = u8(rd8(menuObj + 0x3E) & 1);
     const u32 otherBase = menuObj + 0x70 + u32(page ^ 1) * 7560u;
@@ -1915,20 +1923,20 @@ void hle_MovieEndDraw(Ctx& c) {
     for (int i = 0; i < 70; i++) {
         const u32 slot = otherBase + u32(i) * 108u;
         c.r[3] = slot;
-        f_7FD3EA50(c);
+        dispatch(c, GA(0x7FD3EA50u));
         shown[i] = u8(c.r[3]);
         if (shown[i]) {
             c.r[3] = slot, c.r[4] = 0;
-            f_7FD3E9B8(c);
+            dispatch(c, GA(0x7FD3E9B8u));
         }
     }
-    c.f[1] = c.ps1[1] = s2d(rd32(0x7FDE8288));
+    c.f[1] = c.ps1[1] = s2d(rd32(GA(0x7FDE8288u)));
     c.r[3] = c.r[4] = 0;
-    f_7FD3F324(c);
+    dispatch(c, GA(0x7FD3F324u));
     for (int i = 0; i < 70; i++)
         if (shown[i]) {
             c.r[3] = otherBase + u32(i) * 108u, c.r[4] = shown[i];
-            f_7FD3E9B8(c);
+            dispatch(c, GA(0x7FD3E9B8u));
         }
 }
 
@@ -1942,7 +1950,7 @@ void hle_CardCheckSlot(Ctx& c) {
         logged = true;
         c.r[4] = 1;
     }
-    f_7FC06CA8_orig(c);
+    ORIG(CardCheckSlot)(c);
 }
 
 // ---- Pausing the audio commentary ---------------------------------------------------------------
@@ -1976,23 +1984,23 @@ CommentaryOverlay commentaryOverlay() {
 }
 
 static void commentaryUpdate(Ctx& c) {
-    constexpr u32 kVoiceMgr = 0x7FE1C1D8u, kUnlockWord = 0x7FE1C4A0u + 0x658u, kMixer = 0x7FE19510u;
+    const u32 kVoiceMgr = GA(0x7FE1C1D8u), kUnlockWord = GA(0x7FE1C4A0u) + 0x658u, kMixer = GA(0x7FE19510u);
     const auto streamFrq = [&](u32 stid, u32 frq) {
         GuestFrame gf(c);
         c.r[3] = stid, c.r[4] = frq;
-        f_80013AC0(c);
+        dispatch(c, GA(0x80013AC0u));
     };
     const auto streamMix = [&](u32 stid, u32 vol, u8 pan) {
         GuestFrame gf(c);
         c.r[3] = stid, c.r[4] = vol, c.r[5] = pan, c.r[6] = c.r[7] = c.r[8] = 0;
-        f_8001386C(c);
+        dispatch(c, GA(0x8001386Cu));
     };
     const auto duck = [&](double v1, double v2, double fade) {
         GuestFrame gf(c);
         c.f[1] = c.ps1[1] = rsingle(v1);
         c.f[2] = c.ps1[2] = rsingle(v2);
         c.f[3] = c.ps1[3] = rsingle(fade);
-        f_7FD4B524(c);
+        dispatch(c, GA(0x7FD4B524u));
     };
     const bool toggle = s_commentaryToggle.exchange(false, std::memory_order_relaxed);
     if (s_commentaryPaused) {
@@ -2011,7 +2019,7 @@ static void commentaryUpdate(Ctx& c) {
         }
     }
     const bool enabled = (rd32(kUnlockWord) & 0x100) != 0;
-    const bool flag = rd8(c.r[13] + 0xFFFFB4E2u) != 0;  // a commentary line runs
+    const bool flag = rd8(GA(0x80096282u)) != 0;  // a commentary line runs
     bool playing = false;
     for (int i = 0; i < 2; i++) playing |= rd8(kVoiceMgr + u32(i) * 0x70u) == 3;
     if (toggle) {
@@ -2026,7 +2034,7 @@ static void commentaryUpdate(Ctx& c) {
             duck(s_duckVol1, s_duckVol2, 0.25);
             logf("commentary", "resumed");
         } else if (enabled && playing) {
-            const u32 vdyMgr = rd32(c.r[13] + 0xFFFFB4F0u);
+            const u32 vdyMgr = rd32(GA(0x80096290u));
             const u32 vdyTbl = vdyMgr ? rd32(vdyMgr + 4) : 0;
             int n = 0;
             for (int i = 0; i < 2; i++) {
@@ -2075,13 +2083,13 @@ static void mouseMenuUpdate(Ctx& c) {
     static int heldFrames = 0;
     if (heldFrames > 0 && --heldFrames == 0) held = 0;
     const gfx::GameMouse m = gfx::takeGameMouse();
-    const bool inFrontEnd = rd32(0x7FDE8254) == 6;
-    const bool inPause = rd32(0x7FDE8668) == 2;
+    const bool inFrontEnd = rd32(GA(0x7FDE8254u)) == 6;
+    const bool inPause = rd32(GA(0x7FDE8668u)) == 2;
     static const bool log = envFlag("R2_MOUSE_LOG");
     if (log && (m.moved || m.left || m.right || m.wheel)) {
-        const u32 obj = rd32(c.r[13] + 0xFFFFB548u);
+        const u32 obj = rd32(GA(0x800962E8u));
         logf("mouse", "at %.0f, %.0f%s (mode %u, screen %02X, state %u, menu object %08X tag %02X items %d-%d)", m.x, m.y,
-             m.inside ? "" : " outside", rd32(0x7FDE8254), rd8(c.r[13] + 0xFFFFB54Fu), rd32(0x7FDE8668), obj,
+             m.inside ? "" : " outside", rd32(GA(0x7FDE8254u)), rd8(GA(0x800962EFu)), rd32(GA(0x7FDE8668u)), obj,
              obj >= 0x7FC00000u && obj < 0x81800000u ? rd8(obj) : 0u, obj >= 0x7FC00000u && obj < 0x81800000u ? int(s8(rd8(obj + 0x25))) : -1,
              obj >= 0x7FC00000u && obj < 0x81800000u ? int(s8(rd8(obj + 0x24))) - 1 : -1);
     }
@@ -2092,8 +2100,8 @@ static void mouseMenuUpdate(Ctx& c) {
     }
     const auto pulse = [&](u16 b) { held = b, heldFrames = 3; };
     if (inFrontEnd) {
-        const u32 menuObj = rd32(c.r[13] + 0xFFFFB548u);
-        const u8 screen = u8(rd8(c.r[13] + 0xFFFFB54Fu));
+        const u32 menuObj = rd32(GA(0x800962E8u));
+        const u8 screen = u8(rd8(GA(0x800962EFu)));
         const bool objOk = menuObj >= 0x7FC00000u && menuObj < 0x81800000u;
         const bool gallery = objOk && screen == 0x14 && rd8(menuObj + 0x6794 + 0x3E7) == 1;
         if (gallery) {
@@ -2115,7 +2123,7 @@ static void mouseMenuUpdate(Ctx& c) {
                         // (not by the shown flag: ON / OFF rows hide one slot and show another there)
                         if (rd32(slot + 4) == 0 || s32(rd32(slot + 0x60)) <= 0) continue;
                         c.r[3] = slot, c.r[4] = kScratchBox, c.r[5] = kScratchBox + 4, c.r[6] = kScratchBox + 8, c.r[7] = kScratchBox + 12;
-                        f_7FD3EB1C(c);
+                        dispatch(c, GA(0x7FD3EB1Cu));
                         const float bx0 = float(s2d(rd32(kScratchBox))), bx1 = float(s2d(rd32(kScratchBox + 4)));
                         const float by0 = float(s2d(rd32(kScratchBox + 8))), by1 = float(s2d(rd32(kScratchBox + 12)));
                         float x0 = std::min(bx0, bx1), x1 = std::max(bx0, bx1), y0 = std::min(by0, by1), y1 = std::max(by0, by1);
@@ -2141,9 +2149,9 @@ static void mouseMenuUpdate(Ctx& c) {
                     if (best >= 0 && u32(best) != rd8(menuObj + 0x23)) {
                         wr8(menuObj + 0x23, u8(best));
                         c.r[3] = 0x1E5, c.r[4] = 0x40;  // the move sound
-                        f_7FD5123C(c);
+                        dispatch(c, GA(0x7FD5123Cu));
                         c.r[3] = menuObj;  // the game's own update of the selection
-                        f_7FD6AF54(c);
+                        dispatch(c, GA(0x7FD6AF54u));
                         logf("mouse", "screen %02X: item %d of %d-%d", screen, best, first, count - 1);
                     }
                 }
@@ -2191,7 +2199,7 @@ void hleAfterLoad() {
     }
     s_nativeSceneSkip = false;
     portUiAfterLoad();
-    const u32 bits = rd32(0x80099548);  // the world camera's (see setGameAspect)
+    const u32 bits = rd32(GA(0x80099548u));  // the world camera's (see setGameAspect)
     s_aspectWritten = bits;
     float f;
     memcpy(&f, &bits, 4);
@@ -2200,5 +2208,21 @@ void hleAfterLoad() {
         const u32 i = s_oldAspectCount.fetch_add(1, std::memory_order_relaxed);
         s_oldAspects[i % 8].store(f, std::memory_order_relaxed);
     }
+}
+
+// The European and Japanese discs (config/<ID>/hooks.txt): one build with all seven text sets, which
+// TextLoad (GSWP64 0x7FD59058, GSWJ13 0x7FD59408) picks by the game object's language (+0x22C, a
+// constant the top-level loop sets first: the UK disc 6 British, the Japanese 1 Japanese; ~45 places
+// read it, from the layout of menus to the textures). The setting game_language replaces it before
+// the text loads at boot, so everything after reads the same.
+void hle_TextLoad(Ctx& c) {
+    static const int kIndex[] = {-1, 0, 6, 2, 3, 4, 5, 1};  // settings::GameLanguage -> the game's
+    const int want = kIndex[int(settings::get().gameLanguage)];
+    const u32 field = !strcmp(regionId(), "GSWP64") ? NATIVE(0x7FDE922Cu) : NATIVE(0x7FDEB22Cu);
+    if (want >= 0 && rd32(field) != u32(want)) {
+        logf("lang", "text: %s instead of the disc's (%u)", settings::gameLanguageName(settings::get().gameLanguage), rd32(field));
+        wr32(field, u32(want));
+    }
+    ORIG(TextLoad)(c);
 }
 }  // namespace rt

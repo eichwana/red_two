@@ -468,6 +468,14 @@ void init() {
 }
 
 void beforeBoot() {
+    if (s_on && !regionUsa()) {  // (it started with the USA card before the disc was known)
+        logf("sync", "save sync covers the USA release's card only: off for %s", regionId());
+        std::lock_guard lk(s_mu);
+        s_on = false;
+        s_status.phase = Phase::Failed;
+        s_status.text = "Save sync covers the USA release only for now.";
+        return;
+    }
     std::unique_lock lk(s_mu);
     if (!s_on) return;
     const auto t0 = steady_clock::now();

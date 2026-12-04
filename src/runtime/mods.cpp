@@ -354,15 +354,22 @@ std::vector<std::string> packFolders(const std::string& root) {
             if (ieq(o, s.c_str())) return;
         out.push_back(s);
     };
-    if (fs::is_directory(r / "GSWE64", ec)) add(r / "GSWE64");
-    else if (fs::is_directory(r / "GSW", ec)) add(r / "GSW");
-    // marker files: <root>/<pack>/.../GSWE64.txt (or GSW.txt, all.txt) claims <root>/<pack>
+    // Dolphin names a pack's folder by the game ID (GSWE64 USA, GSWP64 Europe, GSWJ13 Japan) or
+    // its first three letters (GSW). Packs match textures by their contents, which the releases
+    // mostly share: any Rogue Leader pack loads, whichever disc runs.
+    bool any = false;
+    for (const char* id : {"GSWE64", "GSWP64", "GSWJ13"})
+        if (fs::is_directory(r / id, ec)) add(r / id), any = true;
+    if (!any && fs::is_directory(r / "GSW", ec)) add(r / "GSW");
+    // marker files: <root>/<pack>/.../GSWE64.txt (or GSWP64.txt, GSWJ13.txt, GSW.txt, all.txt) claims <root>/<pack>
     for (fs::recursive_directory_iterator it(r, fs::directory_options::skip_permission_denied, ec), end; it != end;
          it.increment(ec)) {
         if (ec) break;
         if (!it->is_regular_file(ec)) continue;
         const std::string name = str(it->path().filename());
-        if (!ieq(name, "GSWE64.txt") && !ieq(name, "GSW.txt") && !ieq(name, "all.txt")) continue;
+        if (!ieq(name, "GSWE64.txt") && !ieq(name, "GSWP64.txt") && !ieq(name, "GSWJ13.txt") && !ieq(name, "GSW.txt") &&
+            !ieq(name, "all.txt"))
+            continue;
         const fs::path rel = it->path().lexically_relative(r);
         if (std::distance(rel.begin(), rel.end()) < 2) continue;  // a marker in the root itself
         add(r / *rel.begin());
@@ -380,8 +387,9 @@ FolderKind textureFolderKind(const std::string& dir, std::string* packDir) {
         return kind;
     };
     const std::string name = str(p.filename());
-    if (ieq(name, "GSWE64") || ieq(name, "GSW")) return found(p, FolderKind::Pack);
-    if (fs::is_directory(p / "GSWE64", ec)) return found(p / "GSWE64", FolderKind::HoldsPack);
+    if (ieq(name, "GSWE64") || ieq(name, "GSWP64") || ieq(name, "GSWJ13") || ieq(name, "GSW")) return found(p, FolderKind::Pack);
+    for (const char* id : {"GSWE64", "GSWP64", "GSWJ13"})
+        if (fs::is_directory(p / id, ec)) return found(p / id, FolderKind::HoldsPack);
     if (fs::is_directory(p / "GSW", ec)) return found(p / "GSW", FolderKind::HoldsPack);
     return found(p, FolderKind::Other);
 }

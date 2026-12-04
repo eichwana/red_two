@@ -1,0 +1,8 @@
+# Hooks for this release only, in its own addresses or names (config/GSWP64/symbols.txt); the USA
+# hooks.txt applies too, through addrmap.txt.
+
+# OSInit's memory setup switches to real mode to write the BATs (src/runtime/hle_os.cpp)
+hle     RealMode
+
+# The text language the player picked (setting game_language; src/runtime/hle_game.cpp)
+hle     TextLoad
