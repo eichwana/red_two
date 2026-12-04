@@ -248,11 +248,14 @@ bool s_padPsPressed = false;
 // a button's name on that controller: Xbox, PlayStation, or Switch (its labels by position: the
 // bottom face button is B, the right one A, L / R for the bumpers)
 // A GameCube controller's labels for those positions: SDL's right face button is its X, the left
-// one its B; L / R are the triggers' clicks (it has no bumpers but Z, which is RB).
+// one its B; L / R are the triggers' clicks (it has no bumpers but Z, which is RB). With
+// gc_menu_b_back the menu's back / clear (Xbox B / X) are its own B / X (readPads).
+bool s_gcConnected = false;  // a GameCube controller is connected (readPads; its row on Controls)
 const char* gameCubeName(const char* xbox) {
     static const std::pair<const char*, const char*> kNames[] = {{"B", "X"}, {"X", "B"}, {"LB", "L"}, {"RB", "R"}, {"LB / RB", "L / R"}};
+    const bool byLabel = settings::get().gcMenuBBack;
     for (const auto& [x, gc] : kNames)
-        if (!strcmp(x, xbox)) return gc;
+        if (!strcmp(x, xbox)) return byLabel && x[1] == '\0' && (x[0] == 'B' || x[0] == 'X') ? xbox : gc;
     return xbox;
 }
 const char* padName(const char* xbox, const char* ps, const char* sw = nullptr) {
@@ -288,10 +291,15 @@ void readPads(bool held[NavCount]) {
     int n = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
     if (!ids) return;
+    s_gcConnected = false;
     for (int i = 0; i < n; i++) {
         SDL_Gamepad* g = SDL_GetGamepadFromID(ids[i]);
         if (!g) continue;
         auto btn = [g](SDL_GamepadButton b) { return SDL_GetGamepadButton(g, b); };
+        const bool gc = input::isGameCube(SDL_GetGamepadType(g));
+        s_gcConnected |= gc;
+        // gc_menu_b_back: a GameCube controller's own B (left) goes back and X (right) clears
+        const bool gcLabels = gc && settings::get().gcMenuBBack;
         const int lx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX);
         const int ly = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
         constexpr int kDead = 16000;
@@ -302,11 +310,11 @@ void readPads(bool held[NavCount]) {
         mine[NavLeft] = btn(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || (!vertical && lx < -kDead);
         mine[NavRight] = btn(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || (!vertical && lx > kDead);
         mine[NavAccept] = btn(SDL_GAMEPAD_BUTTON_SOUTH);
-        mine[NavBack] = btn(SDL_GAMEPAD_BUTTON_EAST);
-        mine[NavClear] = btn(SDL_GAMEPAD_BUTTON_WEST);
+        mine[NavBack] = btn(gcLabels ? SDL_GAMEPAD_BUTTON_WEST : SDL_GAMEPAD_BUTTON_EAST);
+        mine[NavClear] = btn(gcLabels ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_WEST);
         mine[NavPrevTab] = btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
         mine[NavNextTab] = btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
-        if (input::isGameCube(SDL_GetGamepadType(g))) {  // no LB (Z is RB): the triggers' clicks switch tabs
+        if (gc) {  // no LB (Z is RB): the triggers' clicks switch tabs
             mine[NavPrevTab] |= btn(SDL_GAMEPAD_BUTTON_MISC3);  // (a pull short of the click only moves the
             mine[NavNextTab] |= btn(SDL_GAMEPAD_BUTTON_MISC4);  //  Controls page's trigger bars)
         }
@@ -2408,6 +2416,15 @@ void pageControls() {
                   "Dolphin), and roll moves to the right stick click. Changes the controller's bindings below."))
         s_changed = true;
     triggerMeter();
+    // (only with a GameCube controller connected, or the setting on so it can be turned off)
+    if (s_gcConnected || settings::get().gcMenuBBack) {
+        heading("GAMECUBE CONTROLLER");
+        if (toggleRow("B goes back in menus", settings::get().gcMenuBBack,
+                      "For a GameCube controller (Nintendo's adapter, or its USB one) in Red Two's menus. On: B goes "
+                      "back and X clears, as in GameCube menus. Off: they work by position, as on other controllers: "
+                      "X (the right button) goes back and B (the left one) clears. A always selects."))
+            s_changed = true;
+    }
     heading("ON-SCREEN BUTTONS");
     {
         settings::Settings& st = settings::get();
@@ -2908,8 +2925,12 @@ void bindSelfTest() {
 // R2_MENU_PAD_TEST=1 (with R2_MENU=1, automated runs): an SDL virtual gamepad - the same path
 // as a real controller - switches tabs, moves, changes the volume, toggles, then closes the
 // menu with B; the log shows where each step got to.
+// R2_MENU_PAD_TEST=gc: the pad has the GameCube adapter's ids (SDL types it a GameCube controller)
+// and only presses its left face button (B), then its right one (X), on the page R2_MENU_SECTION
+// opened: which of them goes back (closes the menu) follows gc_menu_b_back.
 void padSelfTest() {
     if (!padTest()) return;
+    static const bool gcPad = getenv("R2_MENU_PAD_TEST") && !strcmp(getenv("R2_MENU_PAD_TEST"), "gc");
     static SDL_Joystick* joy = nullptr;
     static int k = 0;
     if (!joy) {
@@ -2918,11 +2939,32 @@ void padSelfTest() {
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
         desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
         desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "Red Two test pad";
+        desc.name = gcPad ? "Red Two test GameCube pad" : "Red Two test pad";
+        if (gcPad) desc.vendor_id = 0x057e, desc.product_id = 0x0337;
         const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
         joy = id ? SDL_OpenJoystick(id) : nullptr;
-        logf("menu", "pad test: virtual gamepad %u %s", unsigned(id), joy ? "attached" : SDL_GetError());
+        logf("menu", "pad test: virtual gamepad %u %s (type %s)", unsigned(id), joy ? "attached" : SDL_GetError(),
+             SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)));
         if (!joy) return;
+    }
+    if (gcPad) {
+        k++;
+        auto pressGc = [&](int at, SDL_GamepadButton b) {
+            if (k == at) SDL_SetJoystickVirtualButton(joy, b, true);
+            if (k == at + 4) SDL_SetJoystickVirtualButton(joy, b, false);
+        };
+        auto showGc = [&](const char* step) {
+            logf("menu", "pad test %-12s: open %d, tab %s, row %d, hints: back %s, clear %s, gc row shown %d, gc_menu_b_back %d",
+                 step, s_open, kSectionNames[s_section], s_rowSel[s_section], padName("B", "CIRCLE", "A"),
+                 padName("X", "SQUARE", "Y"), s_gcConnected, settings::get().gcMenuBBack);
+        };
+        pressGc(20, SDL_GAMEPAD_BUTTON_DPAD_DOWN);  // (a press: the hints now name this pad's buttons)
+        pressGc(40, SDL_GAMEPAD_BUTTON_WEST);       // its B
+        pressGc(80, SDL_GAMEPAD_BUTTON_EAST);       // its X
+        if (k == 35) showGc("d-pad down");
+        if (k == 55) showGc("B (left)");
+        if (k == 95) showGc("X (right)");
+        return;
     }
     const settings::Settings& s = settings::get();
     auto show = [&](const char* step) {

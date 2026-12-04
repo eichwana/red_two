@@ -140,8 +140,10 @@ version is out and opens its page; install the new APK over the old one.
   controller, with its own settings, the GameCube's real analog triggers and rumble (plug in the
   adapter's second, gray USB cable for rumble). The pad has no Back button: **Start + Z** opens
   and closes the menu (hold Z, then press Start: Start first may also pause the game), and in
-  the menu the L / R clicks switch tabs. With Button prompts on Automatic the game keeps its own
-  GameCube prompts. The adapter needs a one-time setup:
+  the menu the L / R clicks switch tabs. In the menu A selects and, as on other controllers, the
+  right button (X) goes back; **B goes back in menus** (Controls, shown while a GameCube controller
+  is connected) moves back to B and clearing to X. With Button prompts on Automatic the game keeps
+  its own GameCube prompts. The adapter needs a one-time setup:
   - Windows: give it the WinUSB driver with [Zadig](https://zadig.akeo.ie/) (Options > List All
     Devices, pick "WUP-028", WinUSB, Replace Driver), as Dolphin asks.
   - Linux: Red Two's user needs access to the USB device. SteamOS and systems with Steam's udev

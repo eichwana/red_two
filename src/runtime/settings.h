@@ -130,6 +130,9 @@ struct Settings {
     // RB to the right stick click (input.cpp placeClicks: the controllers' bindings)
     bool bumperClicks = false;
     bool invertY = false;  // in flight: stick up climbs (issue #59)
+    // A GameCube controller in Red Two's menus: B (its left face button) goes back and X (the right
+    // one) clears, as GameCube menus do; off, they work by position like other controllers' B / X
+    bool gcMenuBBack = false;
     int stickSensitivity = 100;  // 25..200
     StickCurve stickCurve = StickCurve::GameCube;  // the game's own response (the user's call, 2026-11-25)
     // Gyro aiming (gyro.cpp): turning and tilting the controller (the Steam Deck itself, a
