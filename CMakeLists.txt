@@ -281,6 +281,11 @@ set(_r2_update_defs "R2_VERSION=\"${R2_VERSION}\"")
 if(R2_RELEASE)
     list(APPEND _r2_update_defs R2_RELEASE_BUILD=1)
 endif()
+# An x86-64 build for the baseline (-DR2_ARCH=; issue #73: CPUs without AVX2): its downloads are the
+# "compat" ones (-windows-x64-compat.zip, -x86_64-compat.AppImage), and it updates from those
+if(NOT R2_ARCH AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    list(APPEND _r2_update_defs R2_COMPAT_BUILD=1)
+endif()
 set_source_files_properties(src/runtime/update.cpp PROPERTIES COMPILE_DEFINITIONS "${_r2_update_defs}")
 # Discord (discord.cpp): Red Two's application on Discord's developer portal, for Rich Presence
 # (empty: none), and its server's invite (the menu's Join button and a Rich Presence button)
