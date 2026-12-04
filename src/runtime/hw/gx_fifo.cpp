@@ -22,9 +22,17 @@ GxStats s_stats;
 GxSink s_sink = nullptr;
 void (*s_syncHook)() = nullptr;  // the renderer catches up (the CPU looks at the GP's progress)
 bool s_log = false;
+bool s_wrapLog = false;  // R2_FIFO_WRAP_LOG: CPU FIFO wraps, and display list buffers that overflowed
 
 // --- PI (CPU side) FIFO ---
-u32 s_piBase = 0, s_piEnd = 0, s_piWp = 0;  // physical; wp bit 29 = wrap flag
+u32 s_piBase = 0, s_piEnd = 0, s_piWp = 0;  // physical; wp bit 26 = wrap flag
+// The write pointer's wrap flag is bit 26 (0x04000000): the bit the SDK strips when it reads the
+// pointer (GXGetFifoPtrs, __GXSaveCPUFifoAux: & 0xFBFFFFFF; Rogue Leader's GX library at 80031278 ..
+// 80031C38) and tests in GXEndDisplayList (overflow; 8003751C). It was bit 29 here, which the SDK
+// kept: after an odd number of wraps the CPU FIFO's write pointer read back as 0xA0xxxxxx. In Twin
+// Snakes Recomp (the same model) a wait for the GP's read pointer to equal it never ended - the game
+// hung in codec calls (its issues #10, #32).
+constexpr u32 s_piWrap = 0x04000000u;
 // --- CP (GPU side) FIFO ---
 u16 s_cpReg[0x40] = {};  // raw 16-bit registers 0x00..0x7E
 u32 s_cpBase = 0, s_cpEnd = 0, s_cpWp = 0, s_cpRp = 0, s_cpHi = 0, s_cpLo = 0, s_cpBp = 0;
@@ -284,6 +292,7 @@ void gxSetSink(GxSink sink) { s_sink = sink; }
 void gxSetSyncHook(void (*hook)()) { s_syncHook = hook; }
 void gxInit() {
     s_log = envFlag("R2_GX_LOG");
+    s_wrapLog = envFlag("R2_FIFO_WRAP_LOG");
     if (const char* v = getenv("R2_FIFO_LOG")) s_cmdLog = atoi(v);
 }
 
@@ -303,10 +312,17 @@ void burst() {
     }
     memcpy(dst, s_gp, 32);
     u32 nwp = wp + 32;
-    u32 wrap = s_piWp & 0x20000000u;
+    u32 wrap = s_piWp & s_piWrap;
     if (nwp >= s_piEnd + 32) {  // past the end of the buffer: wrap
         nwp = s_piBase;
-        wrap ^= 0x20000000u;
+        wrap ^= s_piWrap;
+        static int n = 0, d = 0;
+        if (s_wrapLog && (s_cpCr & CR_LINK) && n++ < 400)
+            logf("fifo", "CPU FIFO wrapped (base %08X end %08X): wrap flag %d", s_piBase, s_piEnd, wrap ? 1 : 0);
+        // unlinked with a buffer of more than one block: a display list being recorded overflowed
+        // (GXEndDisplayList sees the flag and returns 0)
+        if (s_wrapLog && !(s_cpCr & CR_LINK) && s_piEnd > s_piBase && d++ < 50)
+            logf("fifo", "display list buffer wrapped (base %08X end %08X): wrap flag %d", s_piBase, s_piEnd, wrap ? 1 : 0);
     }
     s_piWp = nwp | wrap;
     if (s_cpCr & CR_LINK) {  // linked: each burst also advances the GP's write pointer
@@ -388,7 +404,7 @@ void gxPiWrite(u32 off, u32 v) {
     // and the write pointer at the list; masked to 26 bits that end read as 0, "no FIFO", and
     // every burst of the list was dropped. (Dolphin keeps all bits of these registers.)
     case 0x10: s_piEnd = v & 0x07FFFFE0; break;
-    case 0x14: s_piWp = v & 0x23FFFFE0; break;
+    case 0x14: s_piWp = v & (0x03FFFFE0 | s_piWrap); break;
     case 0x18:  // FIFO reset: the write pointer goes back to the base
         if (v & 1) s_piWp = s_piBase;
         break;
