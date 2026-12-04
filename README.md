@@ -22,6 +22,8 @@ found by itself.
 Or build Red Two yourself (below): the build recompiles the game from your disc. The Windows zip
 is portable (everything of yours stays in its `user` folder) and brings the Visual C++ runtime
 with it; it needs a CPU with AVX2 (Intel Haswell / AMD Ryzen or newer) and says so otherwise.
+For older processors there is a **compat** download (`-windows-x64-compat.zip`), a little slower,
+which updates itself from the compat downloads.
 
 > Status: playable on Windows, Linux (also packaged as an AppImage for the Steam Deck) and macOS;
 > the Android build is experimental (see below):
@@ -173,6 +175,14 @@ version is out and opens its page; install the new APK over the old one.
   gyro): always on, while a button is held, toggled, or off while held - the Deck's left stick
   touch or a finger on the touchpad keeps it on while it rests there. Steam Input hides the gyro:
   turn it off for Red Two (Properties > Controller).
+- **Mouse aiming** (Controls, off by default): in flight the pointer is locked to the window and
+  moving the mouse turns the craft, as far as the mouse moved (up to the craft's own limit); the
+  left button fires, the right one the secondary weapon. Mouse speed and Invert mouse Y are next to
+  it. Menus, the pause screen and cutscenes keep the pointer.
+- **Flight sticks and other joysticks** SDL has no gamepad layout for (a SideWinder, for example)
+  get a generic one: the first two axes steer, the next two are the C-stick and the next two the
+  triggers, the buttons are A, B, X, Y, the bumpers, Back, Start and the stick clicks in that order,
+  the hat is the D-pad. Rebind any of it in F1 > Controls (bind R and L to a throttle lever).
 - F11 or Alt+Enter toggles fullscreen; `--fullscreen` starts that way.
 - **Graphics** (F1, DISPLAY): internal resolution up to 4K, 4x MSAA anti-aliasing (from the next
   start; WebGPU offers no other sample count) and anisotropic filtering up to 16x. **Widescreen**
@@ -186,7 +196,9 @@ version is out and opens its page; install the new APK over the old one.
   and cutscene skips still run at full speed.
 - **Cutscenes** (F1, GAMEPLAY): with Skippable cutscenes on, hold B for 2 seconds in the opening
   crawl or a cutscene to skip it (a ring in the corner fills while you hold); holding B also skips
-  the intro at start. Skip intro logos reaches the title in about 10 seconds by itself.
+  the intro at start. Skip intro logos reaches the title in about 10 seconds by itself. The game's
+  own mission clock keeps running through cutscenes (on the GameCube too); **Mission time without
+  cutscenes** (Gameplay, off) leaves their time out of the results screen's time and the medal.
 - **Special Features**: the documentary and the teaser play at their own speed at any frame rate;
   left / right jumps 5 seconds, and A, B or START pauses them (CONTINUE / BACK). While the audio
   commentary plays in a mission, L3 (keyboard C; F1 > Controls > Hotkeys) pauses it.

@@ -32,8 +32,12 @@
 // the pause screen and cutscenes read the stick too.
 #include "gyro.h"
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 #include <aurora/input.hpp>
 #include <aurora/pad.hpp>
 #include <dolphin/pad.h>
@@ -203,6 +207,96 @@ aurora::input::EventResult onEvent(const InputEvent& e, void*) {
         }
     }
     return aurora::input::EventResult::Pass;
+}
+
+// --- mouse aiming (issues #61, #79; settings mouseAim / mouseSpeed / mouseInvertY) ----------------
+// In flight the pointer is relative (locked to the window, hidden) and the mouse's movement since
+// the last poll becomes a turn rate - degrees moved / time - that goes the gyro's way to the stick:
+// the craft turns about as far as the mouse moved (kMouseDegPerPx at 100%), up to its own limit.
+// Left button A (fire), right button B (secondary weapon). Menus, the pause screen and cutscenes
+// keep the pointer (and the mouse in the game's menus, gfx/menu.cpp).
+constexpr float kMouseDegPerPx = 0.12f;
+float s_mouseDx = 0.f, s_mouseDy = 0.f;  // pixels since the last poll
+bool s_mouseLeft = false, s_mouseRight = false;
+float s_mousePrev[2] = {};  // the previous poll's rates (two polls are averaged: bursty deltas)
+u64 s_mousePollNs = 0;
+
+bool mouseAimActive() { return settings::get().mouseAim && s_flight && !gfx::menuOpen(); }
+
+aurora::input::EventResult onMouseEvent(const InputEvent& e, void*) {
+    const auto* p = e.payload.get_if<InputEvent::PointerChanged>();
+    if (!p || e.source.kind != aurora::input::InputSource::Kind::Mouse) return aurora::input::EventResult::Pass;
+    if (!mouseAimActive()) {
+        s_mouseLeft = s_mouseRight = false;
+        return aurora::input::EventResult::Pass;
+    }
+    switch (p->phase) {
+    case InputEvent::PointerChanged::Phase::Move:
+        s_mouseDx += p->delta.x;
+        s_mouseDy += p->delta.y;
+        break;
+    case InputEvent::PointerChanged::Phase::Down:
+    case InputEvent::PointerChanged::Phase::Up:
+        if (p->button == SDL_BUTTON_LEFT) s_mouseLeft = p->phase == InputEvent::PointerChanged::Phase::Down;
+        if (p->button == SDL_BUTTON_RIGHT) s_mouseRight = p->phase == InputEvent::PointerChanged::Phase::Down;
+        break;
+    default:
+        s_mouseLeft = s_mouseRight = false;
+        break;
+    }
+    return aurora::input::EventResult::Consume;  // (the game's menus do not see it meanwhile)
+}
+
+// the mouse's rate (deg/s: right, nose up) since the last poll; false: mouse aiming is off now
+bool mouseRate(float& turn, float& pitch) {
+    const u64 now = SDL_GetTicksNS();
+    const float dt = s_mousePollNs ? std::clamp(float(now - s_mousePollNs) * 1e-9f, 0.002f, 0.1f) : 1.f / 60.f;
+    s_mousePollNs = now;
+    const float dx = s_mouseDx, dy = s_mouseDy;
+    s_mouseDx = s_mouseDy = 0.f;
+    if (!mouseAimActive()) {
+        s_mousePrev[0] = s_mousePrev[1] = 0.f;
+        return false;
+    }
+    const settings::Settings& s = settings::get();
+    const float k = kMouseDegPerPx * float(s.mouseSpeed) / 100.f / dt;
+    const float now2[2] = {dx * k, (s.mouseInvertY ? dy : -dy) * k};
+    turn = (now2[0] + s_mousePrev[0]) * 0.5f;
+    pitch = (now2[1] + s_mousePrev[1]) * 0.5f;
+    s_mousePrev[0] = now2[0];
+    s_mousePrev[1] = now2[1];
+    return true;
+}
+
+// R2_MOUSE_AIM_TEST=<seconds> (automated runs): from then on, in flight, mouse motion of 6 px per
+// poll to the right for 2 s, then 6 px up for 2 s (pushed as SDL events, as a mouse in relative
+// mode gives them), the left button held meanwhile; R2_GYRO_LOG shows the stick it becomes
+void mouseAimTest() {
+    static const double start = getenv("R2_MOUSE_AIM_TEST") ? atof(getenv("R2_MOUSE_AIM_TEST")) : -1.0;
+    if (start < 0) return;
+    static const u64 t0 = SDL_GetTicksNS();
+    const double t = double(SDL_GetTicksNS() - t0) * 1e-9 - start;
+    static int phase = -1;
+    if (t < 0 || phase >= 3) return;
+    const int now = t < 2.0 ? 0 : t < 4.0 ? 1 : t < 6.0 ? 2 : 3;
+    SDL_Window* win = SDL_GetKeyboardFocus() ? SDL_GetKeyboardFocus() : SDL_GetMouseFocus();
+    SDL_Event e{};
+    if (now != phase) {
+        phase = now;
+        logf("gyro", "mouse aim test: %s", now == 0 ? "right" : now == 1 ? "up" : now == 2 ? "still" : "done");
+        e.type = now < 2 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.down = now < 2;
+        e.button.windowID = win ? SDL_GetWindowID(win) : 0;
+        SDL_PushEvent(&e);
+        e = {};
+    }
+    if (phase >= 2) return;
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.windowID = win ? SDL_GetWindowID(win) : 0;
+    e.motion.xrel = phase == 0 ? 6.f : 0.f;
+    e.motion.yrel = phase == 1 ? -6.f : 0.f;
+    SDL_PushEvent(&e);
 }
 
 // mean rate of the samples within kWindowNs of the newest; false: none lately
@@ -484,6 +578,16 @@ void init() {
         .priority = aurora::input::kGameLayerPriority - 2,
         .onEvent = onEvent,
     });
+    // mouse aiming: above the game's own layers (it takes the mouse in flight), below ImGui's (the
+    // menu keeps its pointer); the pointer is relative while it aims
+    (void)aurora::input::register_layer({
+        .label = "red_two.mouse_aim",
+        .priority = aurora::input::kGameLayerPriority + 1,
+        .onEvent = onMouseEvent,
+        .pointerMode = [](void*) {
+            return mouseAimActive() ? aurora::input::PointerMode::Relative : aurora::input::PointerMode::None;
+        },
+    });
 }
 
 void setFlight(bool flying) { s_flight = flying; }
@@ -543,21 +647,34 @@ void applyGyro(PADStatus& st, bool joy) {
     bool on = mode == settings::GyroMode::Always || (mode == settings::GyroMode::Held && held) ||
               (mode == settings::GyroMode::Toggle && s_toggle) || (mode == settings::GyroMode::Paused && !held);
     if (!test) on = on && rate(turn, pitch);
-    const bool active = (on || test) && s_flight && st.err == PAD_ERR_NONE;
+    mouseAimTest();
+    float mTurn = 0.f, mPitch = 0.f;
+    const bool mouse = mouseRate(mTurn, mPitch) && st.err == PAD_ERR_NONE;
+    if (mouse) {  // the mouse's buttons in flight: left fires, right the secondary weapon
+        if (s_mouseLeft) st.button |= PAD_BUTTON_A;
+        if (s_mouseRight) st.button |= PAD_BUTTON_B;
+    }
+    const bool active = ((on || test) && s_flight && st.err == PAD_ERR_NONE) || mouse;
     if (!active) {
         s_carry[0] = s_carry[1] = 0.f;
         return;
     }
+    if (!(on || test)) turn = pitch = 0.f;
     // small rates shrink toward 0 (what the sensor reads of a hand holding still)
     const float mag = std::hypot(turn, pitch);
     if (mag < kTighten) {
         turn *= mag / kTighten;
         pitch *= mag / kTighten;
     }
-    // the craft's rate the gyro asks for, as a fraction of its maximum: right = +x, nose up =
-    // stick pulled back = -y (flight controls)
-    const float g[2] = {turn * float(s.gyroSpeedX) / 100.f / kCraftRateX,
-                        (s.gyroInvertY ? pitch : -pitch) * float(s.gyroSpeedY) / 100.f / kCraftRateY};
+    // the craft's rate the gyro (and the mouse) ask for, as a fraction of its maximum: right = +x,
+    // nose up = stick pulled back = -y (flight controls)
+    const float g[2] = {turn * float(s.gyroSpeedX) / 100.f / kCraftRateX + mTurn / kCraftRateX,
+                        (s.gyroInvertY ? pitch : -pitch) * float(s.gyroSpeedY) / 100.f / kCraftRateY - mPitch / kCraftRateY};
+    if (mouse && log && (mTurn != 0.f || mPitch != 0.f)) {
+        static u32 s_mouseLogs = 0;
+        if (s_mouseLogs++ % 15 == 0) logf("gyro", "mouse %.1f right %.1f up deg/s, buttons %s%s", mTurn, mPitch,
+                                         s_mouseLeft ? "L" : "-", s_mouseRight ? "R" : "-");
+    }
     int phys[2] = {st.stickX, st.stickY};
     clampStick(phys[0], phys[1]);
     int out[2];

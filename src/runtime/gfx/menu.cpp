@@ -1353,6 +1353,11 @@ void pageGameplay(settings::Settings& s) {
     if (toggleRow("Skippable cutscenes", s.skipCutscenes,
                   "Hold B for 2 seconds during the opening crawl or a cutscene to skip it."))
         s_changed = true;
+    if (toggleRow("Mission time without cutscenes", s.missionTimeNoCutscenes,
+                  "The game's own clock keeps running through cutscenes (on the GameCube too), so watching a mission's "
+                  "ending adds to its time and skipping it does not. On: the results screen's time, and the medal judged "
+                  "on it, leave out the time cutscenes took. Off: as the game counts it."))
+        s_changed = true;
 }
 
 const char* speakersLabel(settings::Speakers sp) {
@@ -2510,6 +2515,17 @@ void pageControls() {
         s_changed = true;
     if (toggleRow("Invert gyro pitch", settings::get().gyroInvertY,
                   "Off: tilting the top of the controller toward you raises the nose. On: it lowers it."))
+        s_changed = true;
+    heading("MOUSE AIMING");
+    if (toggleRow("Mouse aiming", settings::get().mouseAim,
+                  "In flight the mouse pointer is locked to the window and moving the mouse turns the craft, as far as "
+                  "the mouse moved (up to the craft's own limit); the left button fires, the right one the secondary "
+                  "weapon. Menus, the pause screen and cutscenes keep the pointer. Works beside a controller or the "
+                  "keyboard."))
+        s_changed = true;
+    if (gyroSpeedRow("Mouse speed", settings::get().mouseSpeed, "How far the craft turns for a movement of the mouse."))
+        s_changed = true;
+    if (toggleRow("Invert mouse Y", settings::get().mouseInvertY, "Off: moving the mouse up raises the nose. On: it lowers it."))
         s_changed = true;
     heading("SAVE STATES");
     {

@@ -102,6 +102,9 @@ struct Settings {
     GameLanguage gameLanguage = GameLanguage::Disc;  // European / Japanese discs: the text (next start)
     bool skipLogos = false;      // boot straight past the legal screen, intro and logos
     bool skipCutscenes = false;  // B (or Start) skips the opening crawl and in-game cutscenes
+    // the results screen's mission time (and the medal) without the time cutscenes took - the game's
+    // own clock runs through them (hle_game.cpp hle_MissionResults; issue #64)
+    bool missionTimeNoCutscenes = false;
     // Disc reads at 200 MB/s instead of the drive's 3 MB/s (Dolphin's "Speed up Disc Transfer
     // Rate"): the hangar + Battle of Hoth load read ~50 MiB, ~16 s of it waiting on the drive.
     // Automated runs default to the drive's speed (their input scripts are timed for it).
@@ -151,6 +154,12 @@ struct Settings {
     std::string gyroButton = "misc3";
     int gyroSpeedX = 100, gyroSpeedY = 100;
     bool gyroInvertY = false;
+    // Mouse aiming (gyro.cpp): in flight the pointer is locked to the window and moving the mouse
+    // turns the craft (as far as the mouse moved, at mouseSpeed percent), the left button fires
+    // (A) and the right one the secondary weapon (B). Off in menus, cutscenes and the pause screen.
+    bool mouseAim = false;
+    int mouseSpeed = 100;      // percent (kGyroSpeedMin-kGyroSpeedMax)
+    bool mouseInvertY = false;  // off: mouse up = nose up
     // save states (savestate.cpp): the slot the hotkeys use, and the hotkeys (hotkeys.cpp), each a
     // combination held together: controller buttons by SDL name, keys by SDL key name, " + "
     // between them; empty = none

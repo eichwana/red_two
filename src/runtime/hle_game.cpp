@@ -205,6 +205,7 @@ static bool s_bootSkipStopped = false;  // ran kSkipMaxSeconds: not again until 
 static void keepHealth();
 static void keepAmmo();
 static void craftDiffProbe();
+static void cutsceneClockFrame();
 static void resultsTest(Ctx& c);
 static void unlocksFrame();
 static bool moviePaused();
@@ -379,6 +380,7 @@ void hle_GameFrameDelta(Ctx& c) {
         }
     }
     craftDiffProbe();
+    cutsceneClockFrame();
     resultsTest(c);
     unlocksFrame();
     commentaryUpdate(c);
@@ -1037,9 +1039,37 @@ void hle_DitherStrength(Ctx& c) {
     if (!settings::get().gameDither) c.r[3] = 0;
 }
 
+// Mission time without cutscenes (setting missionTimeNoCutscenes, issue #64). The game's clock
+// (stats +0x24, StatsTick from the mission loop's world update) runs through in-engine cutscenes
+// too, on the GameCube as here, so a watched ending counts and a skipped one less. With the option
+// the time it counted while the picture was letterboxed (a cutscene) is noted each frame, and the
+// results record (what the results screen shows and the medal is judged on) gets it taken off.
+// The clock itself is left alone: weapons and respawns read it during play.
+static double s_cutsceneSecs = 0.0;
+static float s_lastMissionClock = -1.f;
+static void cutsceneClockFrame() {
+    const float clock = float(s2d(rd32(GA(0x7FDF04F0u) + 0x24)));
+    if (!(clock >= 0.f && clock < 1e7f)) return;
+    if (s_lastMissionClock < 0.f || clock < s_lastMissionClock - 0.5f) {  // a mission (re)starts, or a state loaded
+        if (s_lastMissionClock >= 0.f) s_cutsceneSecs = 0.0;
+        s_lastMissionClock = clock;
+        return;
+    }
+    const float ran = clock - s_lastMissionClock;
+    s_lastMissionClock = clock;
+    if (ran > 0.f && ran < 1.f && viXfbLines() < 400) s_cutsceneSecs += ran;  // (a jump: a state loaded)
+}
+
 void hle_MissionResults(Ctx& c) {
     const u32 rec = c.r[4];
     ORIG(MissionResults)(c);
+    if (settings::get().missionTimeNoCutscenes && !settings::get().perfectStats && s_cutsceneSecs > 0.0) {
+        const float minutes = float(s2d(rd32(rec + 0x00)));
+        const float without = std::max(0.f, minutes - float(s_cutsceneSecs / 60.0));
+        wr32(rec + 0x00, fbits(without));
+        logf("stats", "mission time %.1f s, of which %.1f s in cutscenes: %.1f s on the results screen", minutes * 60.f,
+             s_cutsceneSecs, without * 60.f);
+    }
     if (!settings::get().perfectStats) return;
     const u32 kStats = GA(0x7FDF04F0u);
     const u32 enemies = std::max(rd32(kStats + 0x10), rd32(kStats + 0x14));

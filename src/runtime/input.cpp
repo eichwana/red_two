@@ -122,6 +122,46 @@ void defaultKeyboard() {
 // controller state itself comes from SDL events, which the window's event pump still delivers.
 std::mutex s_joyMutex;
 
+// Flight sticks and other joysticks SDL knows no gamepad layout for (issues #48 / #80: a
+// Microsoft SideWinder showed as "no controller"): Aurora only reads gamepads, so each such
+// joystick with at least two axes gets a generic layout - its axes as the left stick, the right
+// stick and the triggers in that order, its buttons as A, B, X, Y, the bumpers, Back, Start and the
+// stick clicks, its first hat as the D-pad. SDL then reports it as a gamepad; the Controls page
+// rebinds any of that (a throttle lever is usually the third or fourth axis: bind R / L to it).
+// Called on the input thread with s_joyMutex held, about once a second.
+void mapPlainJoysticks() {
+    static std::vector<SDL_JoystickID> s_seen;
+    int n = 0;
+    SDL_JoystickID* ids = SDL_GetJoysticks(&n);
+    if (!ids) return;
+    for (int i = 0; i < n; i++) {
+        const SDL_JoystickID id = ids[i];
+        if (std::find(s_seen.begin(), s_seen.end(), id) != s_seen.end()) continue;
+        s_seen.push_back(id);
+        if (SDL_IsGamepad(id)) continue;
+        SDL_Joystick* joy = SDL_OpenJoystick(id);
+        if (!joy) continue;
+        const int axes = SDL_GetNumJoystickAxes(joy), buttons = SDL_GetNumJoystickButtons(joy), hats = SDL_GetNumJoystickHats(joy);
+        std::string name = SDL_GetJoystickName(joy) ? SDL_GetJoystickName(joy) : "Joystick";
+        SDL_CloseJoystick(joy);
+        if (axes < 2) continue;  // not a stick (keyboard-like HID devices, lighting controllers)
+        std::erase(name, ',');
+        char guid[64];
+        SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), guid, sizeof guid);
+        static const char* kAxes[] = {"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger"};
+        static const char* kButtons[] = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "back", "start", "leftstick", "rightstick"};
+        std::string map = std::string(guid) + "," + name;
+        for (int a = 0; a < axes && a < 6; a++) map += std::string(",") + kAxes[a] + ":a" + std::to_string(a);
+        for (int b = 0; b < buttons && b < 10; b++) map += std::string(",") + kButtons[b] + ":b" + std::to_string(b);
+        if (hats > 0) map += ",dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8";
+        const int rc = SDL_AddGamepadMapping(map.c_str());
+        logf("input", "joystick '%s' (%d axes, %d buttons, %d hats) has no gamepad layout: %s", name.c_str(), axes, buttons, hats,
+             rc >= 0 ? "given a generic one (axes 1-2 the control stick, 3-4 the C-stick, 5-6 the triggers; Controls rebinds them)"
+                     : SDL_GetError());
+    }
+    SDL_free(ids);
+}
+
 void joystickThread() {
 #ifdef _WIN32
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -147,6 +187,11 @@ void joystickThread() {
         {
             std::lock_guard lock(s_joyMutex);
             SDL_UpdateJoysticks();
+            static u64 lastMap = 0;
+            if (t0 - lastMap > kTbClock) {
+                lastMap = t0;
+                mapPlainJoysticks();
+            }
         }
         const u64 t1 = tbNow();
         if (t1 - t0 > kTbClock / 10 && t1 - lastLog > kTbClock) {
@@ -513,6 +558,49 @@ void bumperTest(const PADStatus& p1) {  // JoystickAccess held
     SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, Sint16(std::lround(-32768.0 + s.rt * 65535.0)));
 }
 
+// R2_JOYSTICK_TEST=<seconds> (automated runs, with R2_BG_PADS=1 and the real controllers hidden):
+// a virtual flight stick (4 axes, 8 buttons, a hat; no gamepad layout) appears, gets the generic
+// one (mapPlainJoysticks) and should take port 1; then each 1 s one step - the stick right, the
+// trigger (button 1), the hat up - and what port 1 got from the previous step is logged.
+void joystickTest(const PADStatus& p1) {  // JoystickAccess held
+    static const double start = getenv("R2_JOYSTICK_TEST") ? atof(getenv("R2_JOYSTICK_TEST")) : -1.0;
+    if (start < 0) return;
+    static const auto t0 = std::chrono::steady_clock::now();
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - start;
+    static SDL_Joystick* joy = nullptr;
+    static int step = -1;
+    static const char* kWhat[] = {"nothing", "stick right", "button 1", "hat up", "nothing"};
+    constexpr int kN = int(std::size(kWhat));
+    if (t < 0 || step >= kN) return;
+    if (!joy) {
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_FLIGHT_STICK;
+        desc.naxes = 4;
+        desc.nbuttons = 8;
+        desc.nhats = 1;
+        desc.vendor_id = 0x045E;  // (a SideWinder's: no gamepad layout in SDL)
+        desc.product_id = 0x0038;
+        desc.name = "Red Two test flight stick";
+        const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+        joy = id ? SDL_OpenJoystick(id) : nullptr;
+        logf("input", "joystick test: virtual flight stick %s (a gamepad to SDL: %d)", joy ? "attached" : SDL_GetError(),
+             id ? int(SDL_IsGamepad(id)) : -1);
+        if (!joy) step = 99;
+        return;
+    }
+    const int now = int((t - 3.0) / 1.0);  // (3 s: the input thread maps it, Aurora takes it)
+    if (now <= step || now < 0) return;
+    if (step >= 0)
+        logf("input", "joystick test: %s -> port 1 err %d, stick %d,%d, A %d, d-pad up %d", kWhat[step], p1.err, p1.stickX, p1.stickY,
+             int((p1.button & PAD_BUTTON_A) != 0), int((p1.button & PAD_BUTTON_UP) != 0));
+    step = now;
+    if (step >= kN) return;
+    SDL_SetJoystickVirtualAxis(joy, 0, step == 1 ? 32767 : 0);
+    SDL_SetJoystickVirtualButton(joy, 0, step == 2);
+    SDL_SetJoystickVirtualHat(joy, 0, step == 3 ? SDL_HAT_UP : SDL_HAT_CENTERED);
+}
+
 // R2_STICK_TEST=<seconds> (automated runs, with R2_BG_PADS=1; R2_GYRO_LOG=1 logs the craft's
 // turn rate meanwhile): a virtual gamepad takes port 1 and holds its left stick right at several
 // deflections, 3 s each; what port 1 got and the turn rate expected are logged for each.
@@ -775,6 +863,7 @@ void poll() {
         shape();
         bumperTest(st[0]);
         stickTest(st[0]);
+        joystickTest(st[0]);
         gyro::apply(st[0], true);
     } else {
         memcpy(st, s_lastPads, sizeof st);
