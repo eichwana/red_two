@@ -156,6 +156,7 @@ void pollEvents() {
                 const bool full = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
                 SDL_SetWindowFullscreen(w, !full);
                 settings::get().fullscreen = !full;
+                settings::get().fullscreenSession = false;  // (the player's own choice from now on)
                 settings::save();
             }
         }
@@ -217,7 +218,7 @@ bool launcherWanted(int argc, char** argv) {
     if (envFlag("R2_BACKGROUND") || envFlag("R2_HEADLESS") || getenv("R2_INPUT") || envFlag("R2_MENU")) return false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--launcher")) return true;
-        if (!strcmp(argv[i], "--no-launcher")) return false;
+        if (!strcmp(argv[i], "--no-launcher") || !strcmp(argv[i], "--play")) return false;  // (--play: RecompLauncher's Play)
     }
     return settings::get().launcher;
 }
@@ -2027,6 +2028,7 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     static std::string cacheDir;
     if (const char* dir = getenv("R2_CACHE_DIR")) cacheDir = dir;
     else if (envFlag("R2_BACKGROUND") || envFlag("R2_HEADLESS") || getenv("R2_INPUT")) cacheDir = "build/test_cache/";
+    else if (mods::dataDirGiven()) cacheDir = mods::userDir() + "cache/";  // (RecompLauncher's data folder)
     else if (mods::portable()) cacheDir = mods::userDir();  // (else Aurora's own: %APPDATA%\Red Two, the same)
     if (!cacheDir.empty()) {
         std::error_code ec;
@@ -2096,7 +2098,7 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
     cfg.mem1Size = 0;
     cfg.mem2Size = 0;
     if (envFlag("R2_HEADLESS")) cfg.surface.type = AURORA_SURFACE_HEADLESS;
-    cfg.startFullscreen = settings::get().fullscreen;
+    cfg.startFullscreen = settings::fullscreenNow();
     for (int i = 1; i < argc; i++)
         if (!strcmp(argv[i], "--fullscreen")) cfg.startFullscreen = settings::get().fullscreen = true;
     // R2_BACKGROUND: automated runs - the window opens behind everything without taking focus

@@ -25,6 +25,17 @@ with it; it needs a CPU with AVX2 (Intel Haswell / AMD Ryzen or newer) and says 
 For older processors there is a **compat** download (`-windows-x64-compat.zip`), a little slower,
 which updates itself from the compat downloads.
 
+**RecompLauncher.** The Windows zip and the Linux AppImage carry a `recomplauncher.json`, so
+[RecompLauncher](https://recomplauncher.com) can set Red Two up: it asks for your disc image (USA,
+Europe or Japan), checks it (another game or revision is named as such), and Play goes straight
+into the game. Its page for the game has Red Two's settings (cheats under Show Advanced Options),
+backs up the memory card and opens the log and texture pack folders. Big Picture starts the game
+fullscreen. Started from it, Red Two keeps everything of yours (settings, the memory card, save
+states, logs, texture packs, the shader cache) in the game's `recompdata` folder, which
+RecompLauncher keeps through updates, and leaves updates to it. A copy started without
+RecompLauncher uses its own `user` folder: copy the memory card (`saves/GSWE64_A.raw`, or
+`GSWP64_A.raw` / `GSWJ13_A.raw`) over to bring your saves along.
+
 > Status: playable on Windows, Linux (also packaged as an AppImage for the Steam Deck) and macOS;
 > the Android build is experimental (see below):
 > menus, cutscenes and missions at full speed with graphics (Aurora), sound (an emulation of the
@@ -219,12 +230,17 @@ version is out and opens its page; install the new APK over the old one.
   all craft (every craft a mission allows waits in its hangar). **Passcodes**: the game's own
   unlocks without typing codes - all missions, all tech upgrades, ace mode, art gallery, music
   hall, documentary, audio commentary, credits, black and white - kept in the game's save as
-  if the codes had been entered.
+  if the codes had been entered. **Refund bonus missions** (in the menus): the bonus missions you
+  bought with points go back on sale, with their cost returned and the medals won there erased
+  (with the points those medals earned), so you can buy them in another order.
 - **RetroAchievements** (F1 > Achievements): log in with your retroachievements.org account
   (only the login token is stored), on a sign-in page Red Two opens in your browser, or take
   Dolphin's login; softcore only, so save states and
   cheats stay usable. Unlocks pop up in the top right corner.
 - **Reset game**, **Back to launcher** and **Quit to desktop** are on the menu's first tab, GAME.
+- **Retry mission** (GAME tab, during a mission): starts the mission over, as the game's own REPLAY
+  MISSION does after a failure: 3 lives, nothing recorded for the attempt. From the game's pause
+  screen too (it resumes first).
 - **Save states**: Back + RB saves, Back + LB loads, Back + D-pad right / left picks the slot
   (8 slots; keyboard F5 / F8, F7 / F6). F1 > Controls has the slot, save / load buttons and the
   hotkeys, each any combination of buttons (or keys) held together: pick the row, press A, hold
@@ -304,6 +320,7 @@ the open issues first, and report one problem per issue. What to have at hand:
   - Steam Deck / Linux: `~/.local/share/Red Two/logs`
   - macOS: `~/Library/Application Support/Red Two/logs`
   - Android: `Android/data/io.github.gminustwo.redtwo/files/logs` (over USB from a PC)
+  - Started from RecompLauncher: the **Log folder** button on the game's page there
 
   It lists your settings, the frame rate every 30 seconds, and what the game was doing in a
   freeze or a crash. It also shows folder paths, which can include your user name: edit those

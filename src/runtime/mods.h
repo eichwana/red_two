@@ -19,6 +19,12 @@ namespace rt::mods {
 // Windows: the folder "user" next to red_two.exe (portable; else an existing %APPDATA%\Red Two\),
 // ~/.local/share/Red Two/, on Android the app's shared storage folder
 // (Android/data/<package>/files/); ends with a separator; "" if unknown
+// The data folder given from outside, if any: --data=<folder> (main.cpp, before anything asks for
+// userDir), else RecompLauncher's RECOMPLAUNCHER_DATA (its {data}: a folder it keeps through
+// updates and backs up). It holds everything of the player's, as the user folder does, and the
+// shader cache (gx_bridge.cpp).
+void setDataDir(const std::string& dir);
+bool dataDirGiven();
 std::string userDir();
 bool portable();           // userDir() is the folder next to the program (Windows; mods.cpp portableDir)
 std::string userDirNote(); // which user folder and why, for the session log

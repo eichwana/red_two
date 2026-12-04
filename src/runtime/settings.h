@@ -59,6 +59,10 @@ struct Settings {
     std::string discPath;
     // display
     bool fullscreen = false;
+    // Fullscreen for this session only, not saved: started from RecompLauncher's Big Picture mode
+    // (RECOMPLAUNCHER_MODE=bigpicture) with the setting off. F11 or the menu's Fullscreen row ends it
+    // (and saves the player's choice). fullscreenNow() is what the window does.
+    bool fullscreenSession = false;
     Resolution resolution = Resolution::Window;
     Aspect aspect = Aspect::R4_3;
     bool hudEdges = true;  // widescreen: the flight HUD at the screen edges
@@ -176,7 +180,8 @@ const char* hotkeyDefault(int action, bool pad);
 
 Settings& get();
 void load();  // once at startup, before anything reads the settings
-void save();  // after a change in the menu (no-op for automated runs)
+bool save();  // after a change in the menu (no-op for automated runs); false: the file could not be written
+inline bool fullscreenNow() { return get().fullscreen || get().fullscreenSession; }
 std::string summary();  // every setting on one line (the session log)
 
 const char* resolutionName(Resolution r);

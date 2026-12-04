@@ -974,6 +974,9 @@ void heading(const char* text) {
 bool s_changed = false, s_display = false;
 bool s_confirmQuit = false;   // quitting asks for a second press
 bool s_confirmReset = false;  // so does resetting
+bool s_confirmRetry = false;  // and retrying the mission
+bool s_confirmRefund = false;  // and refunding the bonus missions
+void setOpen(bool open);
 bool s_confirmLauncher = false;  // and going back to the launcher
 
 // a button that asks for a second press (the selection moving away cancels it)
@@ -1178,6 +1181,15 @@ void pageGame(settings::Settings& s) {
             }
         }
     } else {
+        // (only while a mission is flown: hle_game.cpp retryFrame)
+        if (mission::retryAvailable() &&
+            confirmRow("Retry mission", "RETRY", "PRESS AGAIN: RETRY", s_confirmRetry,
+                       "Start this mission over, as the game's REPLAY MISSION does after a failure: with 3 lives, from the "
+                       "same start, nothing recorded for this attempt.")) {
+            logf("menu", "retry mission");
+            mission::retry();
+            setOpen(false);
+        }
         if (confirmRow("Reset game", "RESET", "PRESS AGAIN: RESET", s_confirmReset,
                        "Start the game over from the boot screen, like the console's reset button. What the game saved to "
                        "its memory card and your save states are kept; a mission in progress is not.")) {
@@ -1224,8 +1236,11 @@ void pageGame(settings::Settings& s) {
                              : "On: Red Two opens the launcher before the game starts. Off: straight into the game."))
         s_changed = true;
     {
-        std::string help = std::string("At start, Red Two asks GitHub whether a newer version is out, and offers it at the top "
-                                       "of this page. Off: it never asks. This is Red Two ") +
+        std::string help = std::string(update::launcherManaged()
+                                           ? "Started from RecompLauncher, which installs new versions itself: this applies only "
+                                             "when Red Two is started without it. This is Red Two "
+                                           : "At start, Red Two asks GitHub whether a newer version is out, and offers it at the "
+                                             "top of this page. Off: it never asks. This is Red Two ") +
                            update::version() + ".";
         if (toggleRow("Check for updates", s.checkUpdates, help.c_str())) {
             s_changed = true;
@@ -1256,7 +1271,14 @@ void pageGame(settings::Settings& s) {
 
 void pageDisplay(settings::Settings& s) {
     heading("SCREEN");
-    if (toggleRow("Fullscreen", s.fullscreen, "Also F11 or Alt+Enter.")) s_changed = s_display = true;
+    {
+        bool full = settings::fullscreenNow();  // (RecompLauncher's Big Picture: fullscreen for the session)
+        if (toggleRow("Fullscreen", full, "Also F11 or Alt+Enter.")) {
+            s.fullscreen = full;
+            s.fullscreenSession = false;
+            s_changed = s_display = true;
+        }
+    }
     if (enumRow("Internal resolution", s.resolution, settings::resolutionName,
                 "What the game renders at. Window size follows the window; 4K renders 2160 lines whatever the window size."))
         s_changed = s_display = true;
@@ -1416,6 +1438,18 @@ void pageCheats(settings::Settings& s) {
     for (int i = 0; i < unlocks::Count; i++) {
         bool v = unlocks::state(i) == 1;
         if (toggleRow(unlocks::name(i), v, unlocks::help(i))) unlocks::set(i, v);
+    }
+    // (issue #66; hle_game.cpp refundFrame: in the menus only, the game's save loaded)
+    if (unlocks::state(0) >= 0 && !mission::retryAvailable()) {
+        const std::string done = mission::refundResult();
+        const std::string help =
+            "Every bonus mission this pilot bought with points goes back on sale: its cost comes back and the medal you "
+            "won there is erased, with the points it earned. Craft unlocked by medals (Slave I, Darth Vader's TIE) follow "
+            "the game's own rules from then on. Not in a mission." + (done.empty() ? std::string() : "\n" + done);
+        if (confirmRow("Refund bonus missions", "REFUND", "PRESS AGAIN: REFUND", s_confirmRefund, help.c_str())) {
+            logf("menu", "refund bonus missions");
+            mission::refundBonusMissions();
+        }
     }
 }
 
@@ -2631,6 +2665,8 @@ void switchSection(int i) {
     s_scrollToSel = true;
     s_confirmQuit = false;
     s_confirmReset = false;
+    s_confirmRetry = false;
+    s_confirmRefund = false;
     s_confirmLauncher = false;
     s_textEditing = false;
     s_pendingCapture = -1;
@@ -3059,6 +3095,8 @@ void setOpen(bool open) {
     s_confirmSave = false;
     s_confirmQuit = false;
     s_confirmReset = false;
+    s_confirmRetry = false;
+    s_confirmRefund = false;
     s_confirmLauncher = false;
     s_confirmLogout = false;
     s_textEditing = false;
@@ -3534,7 +3572,7 @@ void applyDisplaySettings() {
     AuroraSetLetterboxFill(s.aspect != settings::Aspect::R4_3);
     if (SDL_Window* w = aurora_get_window()) {
         const bool full = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
-        if (full != s.fullscreen) SDL_SetWindowFullscreen(w, s.fullscreen);
+        if (full != settings::fullscreenNow()) SDL_SetWindowFullscreen(w, settings::fullscreenNow());
     }
     viSetRateHz(frameRateHz());  // (the frame rate setting; with V-Sync in step with the display)
 }
