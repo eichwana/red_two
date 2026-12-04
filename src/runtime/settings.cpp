@@ -196,6 +196,12 @@ void load() {
 #endif
         }
     }
+    // RecompLauncher's Big Picture mode (a TV, a controller): fullscreen for this session, the
+    // player's own window setting kept
+    if (const char* mode = getenv("RECOMPLAUNCHER_MODE"); mode && !strcmp(mode, "bigpicture") && !s_settings.fullscreen) {
+        s_settings.fullscreenSession = true;
+        logf("config", "started from RecompLauncher's Big Picture mode: fullscreen for this session (the setting stays windowed)");
+    }
     // R2_SET="fps=120;aspect=1": overrides, e.g. for test runs
     if (const char* o = getenv("R2_SET")) {
         std::string all = o;
@@ -218,24 +224,24 @@ std::string summary() {
              "disc_path=%s launcher=%d check_updates=%d discord_presence=%d fullscreen=%d resolution=%s msaa=%d anisotropy=%d aspect=%s fps=%d vsync=%d ubershaders=%d precompile_shaders=%d full_cpu_speed=%d hud_edges=%d tile_menus=%d cinematic_bars=%d game_dither=%d "
              "show_fps=%d volume=%d background_audio=%d speakers=%s game_language=%s skip_logos=%d skip_cutscenes=%d mission_time_no_cutscenes=%d fast_disc=%d invincible=%d "
              "infinite_lives=%d infinite_ammo=%d perfect_stats=%d all_craft=%d custom_textures=%d prefetch_textures=%d "
-             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d invert_y=%d gc_menu_b_back=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d mouse_aim=%d mouse_speed=%d mouse_invert_y=%d state_slot=%d achievements=%d ra_user=%s ra_notifications=%d ra_encore=%d",
+             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d invert_y=%d gc_menu_b_back=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d mouse_aim=%d mouse_speed=%d mouse_invert_y=%d state_slot=%d achievements=%d ra_account=%s ra_notifications=%d ra_encore=%d",
              s.discPath.empty() ? "-" : s.discPath.c_str(), s.launcher, s.checkUpdates, s.discordPresence, s.fullscreen, resolutionName(s.resolution), s.msaa, s.anisotropy, aspectName(s.aspect), s.fps, s.vsync, s.ubershaders, s.precompileShaders, s.fullCpuSpeed, s.hudEdges,
              s.tileMenus, s.cinemaBars, s.gameDither, s.showFps, s.volume, s.backgroundAudio, speakersName(s.speakers), gameLanguageName(s.gameLanguage), s.skipLogos, s.skipCutscenes, s.missionTimeNoCutscenes,
              s.fastDisc, s.invincible, s.infiniteLives, s.infiniteAmmo, s.perfectStats, s.allCraft, s.customTextures,
              s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, s.invertY, s.gcMenuBBack, gyroModeName(s.gyroMode),
-             s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.mouseAim, s.mouseSpeed, s.mouseInvertY, s.stateSlot, s.achievements, s.raUser.empty() ? "-" : s.raUser.c_str(),
+             s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.mouseAim, s.mouseSpeed, s.mouseInvertY, s.stateSlot, s.achievements, s.raUser.empty() ? "-" : "set"  /* (no account name: players attach the log) */,
              s.raNotifications, s.raEncore);
     return b;
 }
 
-void save() {
+bool save() {
     logf("config", "settings changed: %s", summary().c_str());
-    if (s_path.empty()) return;
+    if (s_path.empty()) return false;
     const Settings& s = s_settings;
     FILE* f = fopen(s_path.c_str(), "w");
     if (!f) {
         logf("config", "cannot write %s", s_path.c_str());
-        return;
+        return false;
     }
     fprintf(f, "# Red Two settings (also editable in game: F1 or the controller's Back/Select button)\n");
     fprintf(f, "# your Rogue Leader disc image (chosen in the launcher); empty: one next to Red Two, else it asks\n");
@@ -334,7 +340,7 @@ void save() {
         fprintf(f, "hotkey_%s_pad=%s\n", kHotkeyNames[a], s.hotkeyPad[a].c_str());
         fprintf(f, "hotkey_%s_keys=%s\n", kHotkeyNames[a], s.hotkeyKeys[a].c_str());
     }
-    fclose(f);
+    return fclose(f) == 0;
 }
 
 const char* hotkeyDefault(int action, bool pad) {

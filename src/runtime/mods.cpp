@@ -301,18 +301,61 @@ bool portable() {
     userDir();
     return s_portable;
 }
-std::string userDirNote() {
-    userDir();
-    return s_userDirNote;
-}
 #else
 bool portable() { return false; }
-std::string userDirNote() { return {}; }
 #endif
+
+namespace {
+std::string s_dataArg;     // --data=<folder> (setDataDir)
+std::string s_dataNote;    // the data folder given and by what, for the session log (userDirNote)
+bool s_dataGiven = false;  // userDir() is that folder
+
+// The data folder given from outside (--data, else RecompLauncher's RECOMPLAUNCHER_DATA), made if
+// missing; "" if none (or it cannot be made: then the usual folder, said in the log)
+std::string givenDataDir() {
+    std::string d = s_dataArg;
+    const char* from = "--data";
+    if (d.empty())
+        if (const char* e = getenv("RECOMPLAUNCHER_DATA"); e && *e) {  // (UTF-8: the process code page)
+            d = e;
+            from = "RecompLauncher's data folder";
+        }
+    if (d.empty()) return {};
+    std::error_code ec;
+    fs::create_directories(fs::path(std::u8string(d.begin(), d.end())), ec);
+    if (!fs::is_directory(fs::path(std::u8string(d.begin(), d.end())), ec)) {
+        s_dataNote = "user folder: cannot make " + d + " (" + from + "): the usual one instead";
+        return {};
+    }
+#ifdef _WIN32
+    if (d.back() != '\\' && d.back() != '/') d += '\\';
+#else
+    if (d.back() != '/') d += '/';
+#endif
+    s_dataNote = "user folder: " + d + " (" + from + ")";
+    s_dataGiven = true;
+    return d;
+}
+}  // namespace
+
+void setDataDir(const std::string& dir) { s_dataArg = dir; }
+bool dataDirGiven() {
+    userDir();
+    return s_dataGiven;
+}
+std::string userDirNote() {
+    userDir();
+#ifdef _WIN32
+    return s_dataNote.empty() ? s_userDirNote : s_dataNote;
+#else
+    return s_dataNote;
+#endif
+}
 
 std::string userDir() {
     static const std::string dir = [] {
-        std::string d;
+        std::string d = givenDataDir();
+        if (!d.empty()) return d;
 #ifdef _WIN32
         if (d = portableDir(); !d.empty()) return d;
 #endif

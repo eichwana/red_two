@@ -1168,23 +1168,71 @@ static std::string androidDisc() {
 }
 #endif
 
+// RecompLauncher's setup step (recomplauncher.json "prepare": --prepare --disc=<image>): checks the
+// disc the player picked (any release built in: USA, Europe, Japan), remembers it (setting disc_path,
+// for a start without the launcher too) and writes settings.ini (this device's first-start defaults
+// if it is new) before the launcher edits it. No window, no session log. stdout: "progress <0..1>
+// <text>" and, for a disc that cannot be used, "wrong-input disc <reason>". Exit 0 ready, 1 the disc
+// cannot be used or the settings cannot be written, 2 no disc given.
+static int prepareForLauncher(const std::string& disc) {
+    using namespace rt;
+    const auto progress = [](double f, const char* text) {
+        printf("progress %.2f %s\n", f, text);
+        fflush(stdout);
+    };
+    if (disc.empty()) {
+        fprintf(stderr, "--prepare needs your disc image: --disc=<Rogue Leader disc image>\n");
+        return 2;
+    }
+    progress(0.1, "Checking your disc");
+    std::string what;
+    if (const std::string problem = discProblem(disc, &what); !problem.empty()) {
+        printf("wrong-input disc %s\n", problem.c_str());
+        fflush(stdout);
+        return 1;
+    }
+    progress(0.6, "Saving your settings");
+    settings::load();  // (none yet: this device's first-start defaults)
+    settings::get().discPath = disc;
+    if (!settings::save()) {
+        printf("Cannot write the settings file in %s\n", mods::userDir().c_str());
+        fflush(stdout);
+        return 1;
+    }
+    progress(0.95, "Ready");
+    return 0;
+}
+
 int main(int argc, char** argv) {
     using namespace rt;
 #ifndef _WIN32
     s_argv = argv;
 #endif
+    // The command line: --disc <path> (or --disc=<path>: the disc for this start), --data <folder>
+    // (everything of the player's there: mods::userDir; RecompLauncher passes RECOMPLAUNCHER_DATA),
+    // --play (straight into the game: RecompLauncher's Play, gx_bridge launcherWanted), --prepare
+    // (RecompLauncher's setup step, above), --trace. Read before anything asks for the user folder.
+    const bool prepare = [&] {
+        for (int i = 1; i < argc; i++)
+            if (!strcmp(argv[i], "--prepare")) return true;
+        return false;
+    }();
+    std::string disc;
+    for (int i = 1; i < argc; i++) {
+        const char* a = argv[i];
+        if (!strcmp(a, "--data") && i + 1 < argc) mods::setDataDir(argv[++i]);
+        else if (!strncmp(a, "--data=", 7)) mods::setDataDir(a + 7);
+        else if (!strcmp(a, "--disc") && i + 1 < argc) disc = argv[++i];
+        else if (!strncmp(a, "--disc=", 7)) disc = a + 7;
+        else if (!strcmp(a, "--trace")) g_trace = true;
+    }
 #ifdef __ANDROID__
     // relative paths (saves/, R2_* dumps) land in the app's shared storage folder
     if (const std::string u = mods::userDir(); !u.empty()) chdir(u.c_str());
     // the back button / gesture opens the menu (as F1) instead of closing the app
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 #endif
-    setupLogOutput(argc, argv);
-    std::string disc;
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--disc") && i + 1 < argc) disc = argv[++i];
-        else if (!strcmp(argv[i], "--trace")) g_trace = true;
-    }
+    if (!prepare) setupLogOutput(argc, argv);  // (the setup step: its lines go to RecompLauncher only)
     if (envFlag("R2_TRACE")) g_trace = true;
 #ifndef _WIN32
     signal(SIGABRT, onAbort);
@@ -1232,6 +1280,13 @@ int main(int argc, char** argv) {
         }).detach();
     }
     eventsInit();
+    if (prepare) quit(prepareForLauncher(disc));
+    if (getenv("RECOMPLAUNCHER")) {  // RecompLauncher sets these for what it starts
+        const char* v = getenv("RECOMPLAUNCHER_VERSION");
+        const char* m = getenv("RECOMPLAUNCHER_MODE");
+        logf("session", "started from RecompLauncher%s%s%s%s", v && *v ? " " : "", v ? v : "", m && *m ? ", mode " : "",
+             m ? m : "");
+    }
     logSessionHeader(argc, argv);
     settings::load();  // after eventsInit: logging needs the time base
     // --import-dolphin[=saves,textures,codes]: bring this game's things over from Dolphin, exit

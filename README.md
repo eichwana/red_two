@@ -25,6 +25,17 @@ with it; it needs a CPU with AVX2 (Intel Haswell / AMD Ryzen or newer) and says 
 For older processors there is a **compat** download (`-windows-x64-compat.zip`), a little slower,
 which updates itself from the compat downloads.
 
+**RecompLauncher.** The Windows zip and the Linux AppImage carry a `recomplauncher.json`, so
+[RecompLauncher](https://recomplauncher.com) can set Red Two up: it asks for your disc image (USA,
+Europe or Japan), checks it (another game or revision is named as such), and Play goes straight
+into the game. Its page for the game has Red Two's settings (cheats under Show Advanced Options),
+backs up the memory card and opens the log and texture pack folders. Big Picture starts the game
+fullscreen. Started from it, Red Two keeps everything of yours (settings, the memory card, save
+states, logs, texture packs, the shader cache) in the game's `recompdata` folder, which
+RecompLauncher keeps through updates, and leaves updates to it. A copy started without
+RecompLauncher uses its own `user` folder: copy the memory card (`saves/GSWE64_A.raw`, or
+`GSWP64_A.raw` / `GSWJ13_A.raw`) over to bring your saves along.
+
 > Status: playable on Windows, Linux (also packaged as an AppImage for the Steam Deck) and macOS;
 > the Android build is experimental (see below):
 > menus, cutscenes and missions at full speed with graphics (Aurora), sound (an emulation of the
@@ -304,6 +315,7 @@ the open issues first, and report one problem per issue. What to have at hand:
   - Steam Deck / Linux: `~/.local/share/Red Two/logs`
   - macOS: `~/Library/Application Support/Red Two/logs`
   - Android: `Android/data/io.github.gminustwo.redtwo/files/logs` (over USB from a PC)
+  - Started from RecompLauncher: the **Log folder** button on the game's page there
 
   It lists your settings, the frame rate every 30 seconds, and what the game was doing in a
   freeze or a crash. It also shows folder paths, which can include your user name: edit those

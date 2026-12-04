@@ -49,6 +49,8 @@ Red Two folder (on another drive, a NAS, a USB stick) and it comes along.
 Updating: unzip the new version, then copy this folder over the new one's.
 "@ | Set-Content -Encoding utf8 (Join-Path $stage "user\README.txt")
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
+# RecompLauncher's profile (setup, settings, saves): next to the program, at the top of the zip's folder
+Copy-Item (Join-Path $root "recomplauncher.json") $stage
 # The starter shader list (tools\make_shader_seed.py): Aurora merges it into the player's shader
 # cache at every start, so a new install compiles those shaders before the game begins.
 $seed = Join-Path $root "build\initial_pipeline_cache.db"
@@ -64,10 +66,17 @@ Requirements
   with Direct3D 12 or Vulkan.
 
 Your own disc image
-  Red Two needs your Rogue Leader disc (USA, GSWE64, revision 0) as .iso, .gcm, .ciso, .rvz or .wia
-  (Dolphin's formats), wherever it is: start red_two.exe and choose it on the launcher's disc
-  page (type or paste its path, the file dialog, or the built-in browser). Red Two remembers
-  it. One next to red_two.exe is found by itself; --disc "<path>" overrides for one start.
+  Red Two needs your Rogue Leader disc (USA GSWE64, Europe GSWP64 or Japan GSWJ13, revision 0) as
+  .iso, .gcm, .ciso, .rvz or .wia (Dolphin's formats), wherever it is: start red_two.exe and choose
+  it on the launcher's disc page (type or paste its path, the file dialog, or the built-in
+  browser). Red Two remembers it. One next to red_two.exe is found by itself; --disc "<path>"
+  overrides for one start.
+
+RecompLauncher
+  Red Two can also be set up and started from RecompLauncher: it asks for the disc, shows the
+  settings on the game's page, backs up the memory card and installs new versions
+  (recomplauncher.json next to red_two.exe tells it how). Started from it, everything of yours
+  is kept in its recompdata folder instead of user\.
 
 Playing
   F1 or the controller's Back/View button opens the menu: display, controls, cheats and the
@@ -75,7 +84,8 @@ Playing
   and quit (first page). Save states: Back + RB / Back + LB (F5 / F8).
 
 Where things are (portable: everything stays in this folder)
-  user\ next to red_two.exe: settings, the memory card (user\saves\GSWE64_A.raw; Dolphin and
+  user\ next to red_two.exe: settings, the memory card (user\saves\GSWE64_A.raw, GSWP64_A.raw or
+  GSWJ13_A.raw for the European and Japanese discs; Dolphin and
   Nintendont .raw cards of any size work there), save states, session logs, the shader cache,
   texture packs (user\textures\GSWE64\) and codes. Coming from 1.0, the first start copies your
   settings and controls into it, and the memory card if you unzipped over the old folder (else

@@ -639,12 +639,19 @@ void init() {
             s.pageUrl = std::string("https://github.com/gminustwo/red_two/releases/tag/v") + version();
         });
     }
+    if (launcherManaged()) {
+        logf("update", "started from RecompLauncher: it installs new versions (no update check here)");
+        return;
+    }
     const bool automated = envFlag("R2_BACKGROUND") || envFlag("R2_HEADLESS") || getenv("R2_INPUT");
     if ((automated && !envFlag("R2_UPDATE_CHECK")) || !settings::get().checkUpdates) return;
     check();
 }
 
+bool launcherManaged() { return getenv("RECOMPLAUNCHER") != nullptr; }
+
 void check() {
+    if (launcherManaged()) return;  // (RecompLauncher installs new versions)
     if (s_busy.exchange(true)) return;
     set([](Status& s) {
         if (s.phase != Phase::Updated) s.phase = Phase::Checking;
@@ -658,6 +665,7 @@ Status status() {
 }
 
 void install() {
+    if (launcherManaged()) return;  // (RecompLauncher replaces the program's files itself)
     {
         std::lock_guard lk(s_mutex);
         if (!s_status.canInstall || (s_status.phase != Phase::Available && s_status.phase != Phase::Failed)) return;

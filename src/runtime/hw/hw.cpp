@@ -689,6 +689,8 @@ std::string cardImagePath(int slot) {
     const char* env = getenv("R2_CARD_A");
     if (env && *env) return env;
     const std::string name = currentGameId() + "_A.raw";
+    // a data folder given (RecompLauncher's): the card lives there on every platform
+    if (mods::dataDirGiven()) return mods::userDir() + "saves/" + name;
 #ifndef _WIN32
     // Linux (an AppImage starts in any folder): saves/ of the working folder if it has the card,
     // else the user data folder's (~/.local/share/Red Two/saves/)

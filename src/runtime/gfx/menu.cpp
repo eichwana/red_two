@@ -1224,8 +1224,11 @@ void pageGame(settings::Settings& s) {
                              : "On: Red Two opens the launcher before the game starts. Off: straight into the game."))
         s_changed = true;
     {
-        std::string help = std::string("At start, Red Two asks GitHub whether a newer version is out, and offers it at the top "
-                                       "of this page. Off: it never asks. This is Red Two ") +
+        std::string help = std::string(update::launcherManaged()
+                                           ? "Started from RecompLauncher, which installs new versions itself: this applies only "
+                                             "when Red Two is started without it. This is Red Two "
+                                           : "At start, Red Two asks GitHub whether a newer version is out, and offers it at the "
+                                             "top of this page. Off: it never asks. This is Red Two ") +
                            update::version() + ".";
         if (toggleRow("Check for updates", s.checkUpdates, help.c_str())) {
             s_changed = true;
@@ -1256,7 +1259,14 @@ void pageGame(settings::Settings& s) {
 
 void pageDisplay(settings::Settings& s) {
     heading("SCREEN");
-    if (toggleRow("Fullscreen", s.fullscreen, "Also F11 or Alt+Enter.")) s_changed = s_display = true;
+    {
+        bool full = settings::fullscreenNow();  // (RecompLauncher's Big Picture: fullscreen for the session)
+        if (toggleRow("Fullscreen", full, "Also F11 or Alt+Enter.")) {
+            s.fullscreen = full;
+            s.fullscreenSession = false;
+            s_changed = s_display = true;
+        }
+    }
     if (enumRow("Internal resolution", s.resolution, settings::resolutionName,
                 "What the game renders at. Window size follows the window; 4K renders 2160 lines whatever the window size."))
         s_changed = s_display = true;
@@ -3534,7 +3544,7 @@ void applyDisplaySettings() {
     AuroraSetLetterboxFill(s.aspect != settings::Aspect::R4_3);
     if (SDL_Window* w = aurora_get_window()) {
         const bool full = (SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN) != 0;
-        if (full != s.fullscreen) SDL_SetWindowFullscreen(w, s.fullscreen);
+        if (full != settings::fullscreenNow()) SDL_SetWindowFullscreen(w, settings::fullscreenNow());
     }
     viSetRateHz(frameRateHz());  // (the frame rate setting; with V-Sync in step with the display)
 }

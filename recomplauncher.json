@@ -1,0 +1,1403 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Red Two",
+  "repo": "gminustwo/red_two",
+  "inputs": [
+    {
+      "id": "disc",
+      "label": "Rogue Leader disc",
+      "role": "disc",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "rvz",
+            "iso",
+            "gcm",
+            "ciso",
+            "wia"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "GSWE64",
+          "GSWP64",
+          "GSWJ13"
+        ]
+      }
+    }
+  ],
+  "prepare": {
+    "program": [
+      "red_two.exe",
+      "Red Two.app",
+      "RedTwo.AppImage"
+    ],
+    "args": [
+      "--prepare",
+      "--disc={input:disc}"
+    ],
+    "label": "Checking your Rogue Leader disc (USA, Europe or Japan, revision 0)"
+  },
+  "start": {
+    "program": [
+      "red_two.exe",
+      "Red Two.app",
+      "RedTwo.AppImage"
+    ],
+    "args": [
+      "--play",
+      "--disc={input:disc}"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/settings.ini"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "skip_logos",
+      "label": "Skip intro logos",
+      "group": "Game",
+      "help": "The game starts on the title screen in about 10 seconds (also answers the European disc's 60 Hz question).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "skip_logos": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "skip_logos": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "skip_logos": "0"
+      }
+    },
+    {
+      "id": "skip_cutscenes",
+      "label": "Skippable cutscenes",
+      "group": "Game",
+      "help": "Hold B for 2 seconds during the opening crawl or a cutscene to skip it.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "skip_cutscenes": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "skip_cutscenes": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "skip_cutscenes": "0"
+      }
+    },
+    {
+      "id": "mission_time_no_cutscenes",
+      "label": "Mission time without cutscenes",
+      "group": "Game",
+      "help": "The game's own clock runs through cutscenes (on the GameCube too). On: the results screen's time and the medal leave them out.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mission_time_no_cutscenes": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mission_time_no_cutscenes": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "mission_time_no_cutscenes": "0"
+      }
+    },
+    {
+      "id": "fast_disc",
+      "label": "Fast loading",
+      "group": "Game",
+      "help": "Disc reads at SSD speed instead of the GameCube drive's 3 MB/s: missions load sooner.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fast_disc": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fast_disc": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fast_disc": "1"
+      }
+    },
+    {
+      "id": "game_language",
+      "label": "Text language",
+      "group": "Game",
+      "help": "European and Japanese discs only: the text of another language than the disc's. The USA disc has English only.",
+      "choices": [
+        {
+          "label": "The disc's",
+          "set": {
+            "game_language": "disc"
+          }
+        },
+        {
+          "label": "English (USA)",
+          "set": {
+            "game_language": "english"
+          }
+        },
+        {
+          "label": "English (UK)",
+          "set": {
+            "game_language": "british"
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "game_language": "french"
+          }
+        },
+        {
+          "label": "Deutsch",
+          "set": {
+            "game_language": "german"
+          }
+        },
+        {
+          "label": "Italiano",
+          "set": {
+            "game_language": "italian"
+          }
+        },
+        {
+          "label": "Español",
+          "set": {
+            "game_language": "spanish"
+          }
+        },
+        {
+          "label": "Japanese",
+          "set": {
+            "game_language": "japanese"
+          }
+        }
+      ],
+      "defaults": {
+        "game_language": "disc"
+      }
+    },
+    {
+      "id": "discord_presence",
+      "label": "Discord Rich Presence",
+      "group": "Game",
+      "help": "Your Discord profile shows the mission you're in, through the Discord app on this computer.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "discord_presence": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "discord_presence": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "discord_presence": "1"
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "group": "Display",
+      "help": "F11 or Alt+Enter also switches in the game. Big Picture starts fullscreen either way.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fullscreen": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "0"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Internal resolution",
+      "group": "Display",
+      "help": "What the game renders at. Window size follows the window; 4K renders 2160 lines whatever the window size.",
+      "choices": [
+        {
+          "label": "Window size",
+          "set": {
+            "resolution": "0"
+          }
+        },
+        {
+          "label": "480p (native)",
+          "set": {
+            "resolution": "1"
+          }
+        },
+        {
+          "label": "960p (2x)",
+          "set": {
+            "resolution": "2"
+          }
+        },
+        {
+          "label": "1440p (3x)",
+          "set": {
+            "resolution": "3"
+          }
+        },
+        {
+          "label": "2160p (4K)",
+          "set": {
+            "resolution": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "0"
+      }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-aliasing",
+      "group": "Display",
+      "help": "Smooths the edges of 3D objects (4x MSAA).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "msaa": "1"
+          }
+        },
+        {
+          "label": "4x MSAA",
+          "set": {
+            "msaa": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "msaa": "1"
+      }
+    },
+    {
+      "id": "anisotropy",
+      "label": "Anisotropic filtering",
+      "group": "Display",
+      "help": "Keeps textures sharp at steep angles.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "anisotropy": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "anisotropy": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "anisotropy": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "anisotropy": "8"
+          }
+        },
+        {
+          "label": "16x",
+          "set": {
+            "anisotropy": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "anisotropy": "1"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "group": "Display",
+      "help": "Widescreen widens the 3D view (not stretched), puts the flight HUD at the screen edges and fills the screen in cutscenes.",
+      "choices": [
+        {
+          "label": "4:3 (original)",
+          "set": {
+            "aspect": "0"
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "aspect": "1"
+          }
+        },
+        {
+          "label": "16:10",
+          "set": {
+            "aspect": "2"
+          }
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "aspect": "3"
+          }
+        },
+        {
+          "label": "32:9",
+          "set": {
+            "aspect": "4"
+          }
+        },
+        {
+          "label": "48:9 (three screens)",
+          "set": {
+            "aspect": "6"
+          }
+        },
+        {
+          "label": "Match window",
+          "set": {
+            "aspect": "5"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "0"
+      }
+    },
+    {
+      "id": "fps",
+      "label": "Frame rate",
+      "group": "Display",
+      "help": "Frames a second; the game runs at its normal speed at any of them.",
+      "choices": [
+        {
+          "label": "60",
+          "set": {
+            "fps": "60"
+          }
+        },
+        {
+          "label": "90",
+          "set": {
+            "fps": "90"
+          }
+        },
+        {
+          "label": "120",
+          "set": {
+            "fps": "120"
+          }
+        },
+        {
+          "label": "144",
+          "set": {
+            "fps": "144"
+          }
+        }
+      ],
+      "defaults": {
+        "fps": "60"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Display",
+      "help": "Each frame in step with the display's refresh: no tearing, a little more input lag.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "vsync": "0"
+      }
+    },
+    {
+      "id": "hud_edges",
+      "label": "HUD at screen edges",
+      "group": "Display",
+      "help": "Widescreen: the flight HUD sits at the edges of the screen.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "hud_edges": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "hud_edges": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "hud_edges": "1"
+      }
+    },
+    {
+      "id": "tile_menus",
+      "label": "Fill menu backgrounds",
+      "group": "Display",
+      "help": "Widescreen: the menus' panel backgrounds repeat into the sides of the screen.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "tile_menus": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "tile_menus": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "tile_menus": "1"
+      }
+    },
+    {
+      "id": "cinematic_bars",
+      "label": "Cinematic bars",
+      "group": "Display",
+      "help": "Widescreen: cutscenes keep their 2.1:1 cinema frame with black bars.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "cinematic_bars": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "cinematic_bars": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "cinematic_bars": "0"
+      }
+    },
+    {
+      "id": "game_dither",
+      "label": "Dither pattern",
+      "group": "Display",
+      "help": "The game's dither pattern, made for 640x480: at higher resolutions it shows as a grid over the sky.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "game_dither": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "game_dither": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "game_dither": "0"
+      }
+    },
+    {
+      "id": "show_fps",
+      "label": "Show frame rate",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "show_fps": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "show_fps": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "show_fps": "0"
+      }
+    },
+    {
+      "id": "precompile_shaders",
+      "label": "Prepare shaders at start",
+      "group": "Display",
+      "help": "Before the game starts, compiles every shader it has used on this computer. Off: it starts at once and objects may pop in.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "precompile_shaders": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "precompile_shaders": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "precompile_shaders": "1"
+      }
+    },
+    {
+      "id": "ubershaders",
+      "label": "Ubershaders",
+      "group": "Display",
+      "help": "A shader seen for the first time is drawn with a generic one while it compiles: no pop-in, but more GPU work.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "ubershaders": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ubershaders": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "ubershaders": "1"
+      }
+    },
+    {
+      "id": "full_cpu_speed",
+      "label": "Full CPU speed (SteamOS)",
+      "group": "Display",
+      "help": "SteamOS only: the CPU at full speed while the game runs (a Steam Deck otherwise holds it at 2.4 GHz).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "full_cpu_speed": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "full_cpu_speed": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "full_cpu_speed": "1"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Master volume",
+      "group": "Audio",
+      "help": "Percent. Music, effects and speech have their own levels in the game's pause menu.",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume": "100"
+      }
+    },
+    {
+      "id": "speakers",
+      "label": "Speakers",
+      "group": "Audio",
+      "help": "Stereo plays the game's Pro Logic II surround matrix-encoded; 5.1 and 7.1 on speakers of their own (the game's sound setting must be STEREO).",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "speakers": "auto"
+          }
+        },
+        {
+          "label": "Stereo",
+          "set": {
+            "speakers": "stereo"
+          }
+        },
+        {
+          "label": "5.1 surround",
+          "set": {
+            "speakers": "5.1"
+          }
+        },
+        {
+          "label": "7.1 surround",
+          "set": {
+            "speakers": "7.1"
+          }
+        }
+      ],
+      "defaults": {
+        "speakers": "auto"
+      }
+    },
+    {
+      "id": "background_audio",
+      "label": "Sound in background",
+      "group": "Audio",
+      "help": "Keep playing sound while another window has the focus.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "background_audio": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "background_audio": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "background_audio": "1"
+      }
+    },
+    {
+      "id": "button_prompts",
+      "label": "Button prompts",
+      "group": "Controls",
+      "help": "The buttons the game's prompts show. Automatic follows the controller.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "button_prompts": "auto"
+          }
+        },
+        {
+          "label": "Xbox",
+          "set": {
+            "button_prompts": "xbox"
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "button_prompts": "playstation"
+          }
+        },
+        {
+          "label": "Switch",
+          "set": {
+            "button_prompts": "switch"
+          }
+        },
+        {
+          "label": "GameCube",
+          "set": {
+            "button_prompts": "gamecube"
+          }
+        }
+      ],
+      "defaults": {
+        "button_prompts": "auto"
+      }
+    },
+    {
+      "id": "stick_sensitivity",
+      "label": "Control stick sensitivity",
+      "group": "Controls",
+      "help": "Percent. Below 100 finer turns (full deflection is never reached), above it full deflection comes sooner.",
+      "slider": {
+        "key": "stick_sensitivity",
+        "min": 25,
+        "max": 200,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "stick_sensitivity": "100"
+      }
+    },
+    {
+      "id": "stick_curve",
+      "label": "Control stick response",
+      "group": "Controls",
+      "help": "How fast the craft turns for how far the stick goes. GameCube: as the game reads it.",
+      "choices": [
+        {
+          "label": "GameCube",
+          "set": {
+            "stick_curve": "gamecube"
+          }
+        },
+        {
+          "label": "Linear",
+          "set": {
+            "stick_curve": "linear"
+          }
+        },
+        {
+          "label": "Smooth",
+          "set": {
+            "stick_curve": "smooth"
+          }
+        }
+      ],
+      "defaults": {
+        "stick_curve": "gamecube"
+      }
+    },
+    {
+      "id": "stick_deadzone",
+      "label": "Control stick deadzone",
+      "group": "Controls",
+      "help": "Percent of the stick's travel before anything happens.",
+      "slider": {
+        "key": "stick_deadzone",
+        "min": 0,
+        "max": 50,
+        "step": 1,
+        "format": "%d"
+      },
+      "defaults": {
+        "stick_deadzone": "15"
+      }
+    },
+    {
+      "id": "cstick_sensitivity",
+      "label": "C-stick sensitivity",
+      "group": "Controls",
+      "help": "Percent. The C-stick is your right stick.",
+      "slider": {
+        "key": "cstick_sensitivity",
+        "min": 25,
+        "max": 200,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "cstick_sensitivity": "100"
+      }
+    },
+    {
+      "id": "cstick_deadzone",
+      "label": "C-stick deadzone",
+      "group": "Controls",
+      "help": "Percent of the stick's travel before anything happens.",
+      "slider": {
+        "key": "cstick_deadzone",
+        "min": 0,
+        "max": 50,
+        "step": 1,
+        "format": "%d"
+      },
+      "defaults": {
+        "cstick_deadzone": "15"
+      }
+    },
+    {
+      "id": "invert_y",
+      "label": "Invert Y axis",
+      "group": "Controls",
+      "help": "In flight: stick up climbs, down dives.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "invert_y": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "invert_y": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "invert_y": "0"
+      }
+    },
+    {
+      "id": "bumper_clicks",
+      "label": "Trigger clicks on LB / RB",
+      "group": "Controls",
+      "help": "The triggers' clicks (boost, full brake) move to the bumpers; the triggers stay analog over their whole travel.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "bumper_clicks": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "bumper_clicks": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "bumper_clicks": "0"
+      }
+    },
+    {
+      "id": "gyro",
+      "label": "Gyro aiming",
+      "group": "Controls",
+      "help": "Turn and tilt the controller to steer in flight (a Steam Deck, DualSense, DualShock 4 or Switch Pro Controller). The button is chosen in the game's menu.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "gyro": "0"
+          }
+        },
+        {
+          "label": "Always on",
+          "set": {
+            "gyro": "1"
+          }
+        },
+        {
+          "label": "While held",
+          "set": {
+            "gyro": "2"
+          }
+        },
+        {
+          "label": "Button toggles",
+          "set": {
+            "gyro": "3"
+          }
+        },
+        {
+          "label": "Off while held",
+          "set": {
+            "gyro": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "gyro": "0"
+      }
+    },
+    {
+      "id": "gyro_speed_x",
+      "label": "Gyro turning",
+      "group": "Controls",
+      "help": "Percent: 100 turns the craft as far as the controller.",
+      "slider": {
+        "key": "gyro_speed_x",
+        "min": 10,
+        "max": 400,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "gyro_speed_x": "100"
+      }
+    },
+    {
+      "id": "gyro_speed_y",
+      "label": "Gyro pitch",
+      "group": "Controls",
+      "help": "Percent: 100 tilts the nose as far as the controller.",
+      "slider": {
+        "key": "gyro_speed_y",
+        "min": 10,
+        "max": 400,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "gyro_speed_y": "100"
+      }
+    },
+    {
+      "id": "gyro_invert_y",
+      "label": "Invert gyro pitch",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "gyro_invert_y": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "gyro_invert_y": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "gyro_invert_y": "0"
+      }
+    },
+    {
+      "id": "mouse_aim",
+      "label": "Mouse aiming",
+      "group": "Controls",
+      "help": "In flight the mouse turns the craft (the pointer locked to the window); left button fires, right the secondary weapon.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mouse_aim": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mouse_aim": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_aim": "0"
+      }
+    },
+    {
+      "id": "mouse_speed",
+      "label": "Mouse speed",
+      "group": "Controls",
+      "help": "Percent: how far the craft turns for a move of the mouse.",
+      "slider": {
+        "key": "mouse_speed",
+        "min": 10,
+        "max": 400,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "mouse_speed": "100"
+      }
+    },
+    {
+      "id": "mouse_invert_y",
+      "label": "Invert mouse Y",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mouse_invert_y": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mouse_invert_y": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_invert_y": "0"
+      }
+    },
+    {
+      "id": "invincible",
+      "label": "Invincibility",
+      "group": "Cheats",
+      "help": "Your craft is never destroyed.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "invincible": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "invincible": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "invincible": "0"
+      }
+    },
+    {
+      "id": "infinite_lives",
+      "label": "Infinite lives",
+      "group": "Cheats",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "infinite_lives": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "infinite_lives": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "infinite_lives": "0"
+      }
+    },
+    {
+      "id": "infinite_ammo",
+      "label": "Infinite bombs",
+      "group": "Cheats",
+      "help": "Secondary weapons (torpedoes, bombs, missiles) never run out.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "infinite_ammo": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "infinite_ammo": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "infinite_ammo": "0"
+      }
+    },
+    {
+      "id": "perfect_stats",
+      "label": "Perfect mission stats",
+      "group": "Cheats",
+      "help": "The results screen shows a perfect mission (0:01, every enemy, 100% accuracy, nothing lost): the medal follows.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "perfect_stats": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "perfect_stats": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "perfect_stats": "0"
+      }
+    },
+    {
+      "id": "all_craft",
+      "label": "All craft",
+      "group": "Cheats",
+      "help": "Every craft a mission allows is in its hangar.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "all_craft": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "all_craft": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "all_craft": "0"
+      }
+    },
+    {
+      "id": "achievements",
+      "label": "RetroAchievements",
+      "group": "Achievements",
+      "help": "Softcore achievements from retroachievements.org. Sign in once in the game's menu (F1, ACHIEVEMENTS: through your browser).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "achievements": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "achievements": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "achievements": "0"
+      }
+    },
+    {
+      "id": "ra_notifications",
+      "label": "Achievement notifications",
+      "group": "Achievements",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "ra_notifications": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ra_notifications": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "ra_notifications": "1"
+      }
+    },
+    {
+      "id": "ra_encore",
+      "label": "Encore mode",
+      "group": "Achievements",
+      "help": "Achievements you already have can trigger (and pop up) again.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "ra_encore": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ra_encore": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "ra_encore": "0"
+      }
+    },
+    {
+      "id": "custom_textures",
+      "label": "Custom textures",
+      "group": "Mods",
+      "help": "Texture packs in Dolphin's format, in the Texture packs folder (their GSWE64 folder goes there).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "custom_textures": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "custom_textures": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "custom_textures": "1"
+      }
+    },
+    {
+      "id": "prefetch_textures",
+      "label": "Prefetch textures",
+      "group": "Mods",
+      "help": "Loads the texture packs into memory before the game starts (up to half the RAM, as Dolphin).",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "prefetch_textures": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "prefetch_textures": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "prefetch_textures": "1"
+      }
+    },
+    {
+      "id": "check_updates",
+      "label": "Check for updates",
+      "group": "Updates",
+      "help": "Only when Red Two is started without RecompLauncher, which installs new versions itself.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "check_updates": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "check_updates": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "check_updates": "1"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "Cheats",
+      "advanced": true
+    }
+  ],
+  "saves": [
+    "{data}/saves"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ],
+    "data": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "textures": [
+      {
+        "path": "{data}/textures"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Memory card",
+      "help": "The game's saves: GSWE64_A.raw for the USA disc, GSWP64_A.raw and GSWJ13_A.raw for the European and Japanese ones. Dolphin and Nintendont .raw cards work here too.",
+      "open": "saves"
+    },
+    {
+      "id": "logs",
+      "label": "Log folder",
+      "help": "A log for every session, the newest kept: attach the one where the problem happened to a report on GitHub Issues.",
+      "open": "logs"
+    },
+    {
+      "id": "data",
+      "label": "Settings and save states",
+      "help": "settings.ini, the controls, save states (states), codes.ini and the shader cache (cache).",
+      "open": "data"
+    },
+    {
+      "id": "textures",
+      "label": "Texture packs",
+      "help": "Dolphin texture packs for this game: their GSWE64 (or GSWP64, GSWJ13, GSW) folder goes here.",
+      "open": "textures"
+    },
+    {
+      "id": "cache",
+      "label": "Shader cache",
+      "help": "The shaders this PC has compiled. Clearing it only helps if graphics look wrong after an update; they compile again as the game uses them.",
+      "clear": "data/cache"
+    }
+  ],
+  "exit_codes": {
+    "1": "Red Two stopped with an error. The newest session log (Log folder) says why.",
+    "3": "Red Two crashed (or this processor lacks AVX2, which it says in a message: the compat download runs there). The newest session log (Log folder) says where."
+  },
+  "system": {
+    "windows": {
+      "version": "10"
+    },
+    "linux": {
+      "glibc": "2.38"
+    },
+    "macos": {
+      "version": "13"
+    }
+  }
+}

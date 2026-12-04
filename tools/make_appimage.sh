@@ -60,6 +60,9 @@ for f in /usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf /usr/share/fon
     fi
 done
 cp "$root/LICENSE" "$app/usr/share/red-two/LICENSE"
+# RecompLauncher's profile (setup, settings, saves): a regular file at the AppDir's root, where the
+# launcher reads it from the image
+cp "$root/recomplauncher.json" "$app/recomplauncher.json"
 # the starter shader list (tools/make_shader_seed.py): Aurora reads it next to the program
 if [ -f "$root/build/initial_pipeline_cache.db" ]; then
     cp "$root/build/initial_pipeline_cache.db" "$app/usr/bin/initial_pipeline_cache.db"
@@ -106,7 +109,8 @@ fi
 
 sq="$build/AppDir.squashfs"
 rm -f "$sq"
-mksquashfs "$app" "$sq" -root-owned -noappend -comp zstd -Xcompression-level 19 -b 1M -quiet
+# (-no-xattrs: RecompLauncher's reader of the image's recomplauncher.json takes none)
+mksquashfs "$app" "$sq" -root-owned -noappend -no-xattrs -comp zstd -Xcompression-level 19 -b 1M -quiet
 cat "$runtime" "$sq" > "$out"
 chmod +x "$out"
 rm -f "$sq"
