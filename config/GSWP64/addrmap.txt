@@ -1,6 +1,7 @@
 # USA address (GSWE64) -> the same function / code / data in GSWP64. Written by
 # tools/region_match.py update; lines marked '# manual' were checked by hand and are kept.
 # '????????': no counterpart found (the port then refuses to use that address).
+7FC002C0 7FC00330 # manual: MissionStart (copies +0x25C / +0x260 into +0x230 / +0x234: the USA fields 4 bytes on; checked in the generated code)
 7FC0099C ???????? # function 7FC0099C not matched; MissionLoop
 7FC03BDC 7FC03CD0 # code 7FC03BC4+18 -> 7FC03CB8+18 (order-diff, aligned 0.90); hle_game.cpp
 7FC06CA8 7FC06E0C # code 7FC06CA8+0 -> 7FC06E0C+0 (unique, same); CardCheckSlot
@@ -90,8 +91,11 @@
 7FDE3428 7FDE42C8 # data exact (2 of 2 votes); hle_game.cpp
 7FDE821A 7FDE921A # data exact (8 of 8 votes); hle_game.cpp
 7FDE822C 7FDE9230 # data exact (257 of 257 votes); hle_game.cpp
+7FDE8230 7FDE9234 # data exact (119 of 119 votes); hle_game.cpp
 7FDE8254 7FDE9258 # data exact (21 of 21 votes); hle_game.cpp menu.cpp
 7FDE8258 7FDE925C # data exact (26 of 26 votes); hle_game.cpp
+7FDE825C 7FDE9260 # data exact (11 of 11 votes); hle_game.cpp
+7FDE8270 7FDE9274 # data exact (1 of 1 votes); hle_game.cpp
 7FDE8271 7FDE9275 # data exact (1 of 1 votes); hle_game.cpp
 7FDE8274 7FDE9278 # data exact (2 of 2 votes); hle_game.cpp
 7FDE8288 7FDE928C # data exact (89 of 89 votes); hle_game.cpp

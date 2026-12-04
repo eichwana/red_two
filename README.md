@@ -230,12 +230,17 @@ version is out and opens its page; install the new APK over the old one.
   all craft (every craft a mission allows waits in its hangar). **Passcodes**: the game's own
   unlocks without typing codes - all missions, all tech upgrades, ace mode, art gallery, music
   hall, documentary, audio commentary, credits, black and white - kept in the game's save as
-  if the codes had been entered.
+  if the codes had been entered. **Refund bonus missions** (in the menus): the bonus missions you
+  bought with points go back on sale, with their cost returned and the medals won there erased
+  (with the points those medals earned), so you can buy them in another order.
 - **RetroAchievements** (F1 > Achievements): log in with your retroachievements.org account
   (only the login token is stored), on a sign-in page Red Two opens in your browser, or take
   Dolphin's login; softcore only, so save states and
   cheats stay usable. Unlocks pop up in the top right corner.
 - **Reset game**, **Back to launcher** and **Quit to desktop** are on the menu's first tab, GAME.
+- **Retry mission** (GAME tab, during a mission): starts the mission over, as the game's own REPLAY
+  MISSION does after a failure: 3 lives, nothing recorded for the attempt. From the game's pause
+  screen too (it resumes first).
 - **Save states**: Back + RB saves, Back + LB loads, Back + D-pad right / left picks the slot
   (8 slots; keyboard F5 / F8, F7 / F6). F1 > Controls has the slot, save / load buttons and the
   hotkeys, each any combination of buttons (or keys) held together: pick the row, press A, hold

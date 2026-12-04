@@ -251,6 +251,15 @@ int state(int item);          // 1 on, 0 off, -1 not known yet (the game has not
 void set(int item, bool on);  // applied at the game's next frame
 }  // namespace unlocks
 
+namespace mission {  // hle_game.cpp
+bool retryAvailable();  // a mission is being played (its craft flying, not a cutscene): it can be retried
+void retry();           // at the game's next frame: the mission ends and starts again (REPLAY MISSION)
+// The bonus missions bought with points on sale again: the points back, their medals (and those
+// medals' points) gone. At the game's next frame; refundResult() then says what happened.
+void refundBonusMissions();
+std::string refundResult();
+}  // namespace mission
+
 namespace gfx {
 bool menuOpen();  // gfx/menu.cpp: the settings menu has the controls (the game sees idle pads)
 bool launcherShowing();  // gfx/menu.cpp: the launcher is up (the game has not started)

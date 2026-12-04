@@ -50,6 +50,8 @@ hle     MovieEndDraw
 hle     CardCheckSlot
 # Cheats (settings): infinite lives, invincibility (the player's craft is never destroyed)
 hle     LoseLife
+# Retry mission (the menu): this attempt's start point back when mission mode starts again
+hle     MissionStart
 hle     CraftDestroy
 hle     WeaponInit
 hle     WeaponUpdate

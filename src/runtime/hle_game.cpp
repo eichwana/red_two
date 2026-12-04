@@ -206,6 +206,8 @@ static void keepHealth();
 static void keepAmmo();
 static void craftDiffProbe();
 static void cutsceneClockFrame();
+static void retryFrame(u32 craft, bool cinematic);
+static void refundFrame();
 static void resultsTest(Ctx& c);
 static void unlocksFrame();
 static bool moviePaused();
@@ -356,7 +358,8 @@ void hle_GameFrameDelta(Ctx& c) {
     // R2_MISSION_WIN=<seconds>[:<n>[:<r>]] (tests: a mission's end without flying it, e.g. Strike at
     // the Core's finale, issues #33 / #50): once the player's craft has flown that long, what the
     // mission script's end-mission action (0x2F, ScriptRun's table entry 0x7FC96128) does with a
-    // record {2F, 01, r, n}: game object 0x7FDE8000 +0x271 = (r == 0), +0x274 = n + 1, +0x21A = 1.
+    // record {2F, 01, r, n}: game object 0x7FDE8000 +0x271 = r (1 won; mission mode's start 0x7FC002C0
+    // sets 1, a failure writes 0), +0x274 = n + 1, +0x21A = 1.
     // r = 0 is a failure (+0x274: the reason, "FrntEnd_missionFailed_level10_<n+1>"; Strike at the
     // Core's 2F 01 00 00 = "The Millennium Falcon was destroyed"), r = 1 a win.
     if (static const char* win = getenv("R2_MISSION_WIN"); win && *win) {
@@ -370,9 +373,9 @@ void hle_GameFrameDelta(Ctx& c) {
                 n = u32(atoi(c1 + 1));
                 if (const char* c2 = strchr(c1 + 1, ':')) r = u32(atoi(c2 + 1));
             }
-            // the game object 0x7FDE8000: +0x21A ends the mission, +0x271 failed, +0x274 the reason
+            // the game object 0x7FDE8000: +0x21A ends the mission, +0x271 won, +0x274 the reason
             if (rd8(GA(0x7FDE821Au)) == 0) {
-                wr8(GA(0x7FDE8271u), r == 0 ? 1 : 0);
+                wr8(GA(0x7FDE8271u), r ? 1 : 0);
                 wr32(GA(0x7FDE8274u), n + 1);
                 wr8(GA(0x7FDE821Au), 1);
                 logf("test", "R2_MISSION_WIN: end-mission action {2F 01 %02X %02X} after %.0f s of flight", r, n, flown);
@@ -381,6 +384,8 @@ void hle_GameFrameDelta(Ctx& c) {
     }
     craftDiffProbe();
     cutsceneClockFrame();
+    retryFrame(craft, cinematic);
+    refundFrame();
     resultsTest(c);
     unlocksFrame();
     commentaryUpdate(c);
@@ -1227,6 +1232,180 @@ std::atomic<u32> s_flagsSeen[2];       // the words as last read by the game's f
 std::atomic<bool> s_flagsKnown{false};
 std::atomic<u32> s_setBits[2], s_clearBits[2];  // asked for by the menu, not applied yet
 }  // namespace
+
+// --- Retry mission (issue #68) ----------------------------------------------------------------
+// The game offers REPLAY MISSION only on its failure screen (screen 29, set up by 0x7FD73DAC; the
+// choice 0x7FD74C5C -> 0x7FD6BCF0(screen, 27, 1) -> 0x7FD73690): that puts mission mode next
+// (game object 0x7FDE8000 +0x254 = 3) with the mission (+0x258) and its start point (+0x25C: a
+// checkpoint, or the day or night of missions 0 and 7 from the console's clock, 0x7FD8057C). The
+// pause menu's ABORT MISSION writes +0x254 = 2 (the menus), +0x270 = 1 (aborted: no results) and
+// +0x21A = 1 (the mission ends). Mission mode (MissionStart 0x7FC002C0) then ends: +0x254 3 -> 7
+// (the results screen, by +0x271, "won" unless the mission failed: as 3 it played the ending
+// after Strike at the Core), 4 -> 3 with start point 0 (its own restart), anything else stays.
+// Retry is ABORT with mode 4: MissionStart runs again, takes the mission from +0x258 and the start
+// point from +0x25C (hle_MissionStart puts this attempt's back), clears +0x270 / +0x271 / +0x21A
+// and gives 3 lives. Found with R2_LOGFN on 0x7FD6BCF0 and R2_WATCH on the game object while
+// choosing REPLAY and ABORT (Strike at the Core), then reading MissionStart's generated code.
+namespace {
+std::atomic<bool> s_retryRequest{false};
+std::atomic<bool> s_retryOffered{false};  // a mission is being played (mission::retryAvailable)
+s64 s_retryStart = -1;  // the start point MissionStart gets back (hle_MissionStart), -1 none
+std::atomic<u16> s_retryButtons{0};  // START for the pause screen (port 1, with mouseMenuPadButtons)
+}  // namespace
+
+void hle_MissionStart(Ctx& c) {
+    if (s_retryStart >= 0 && rd32(GA(0x7FDE8254u)) == 3) {
+        wr32(GA(0x7FDE825Cu), u32(s_retryStart));
+        logf("game", "retry mission: mission %u starts again (start point %u)", rd32(GA(0x7FDE8258u)), u32(s_retryStart));
+    }
+    s_retryStart = -1;
+    ORIG(MissionStart)(c);
+}
+
+static void retryFrame(u32 craft, bool cinematic) {
+    // mission mode (+0x254 = 3; 0x800962EF 5 is the attract demo), the player's craft in it, not
+    // ending, not in a cutscene or the port's skip of one
+    const bool inMission = rd32(GA(0x7FDE8254u)) == 3 && rd8(GA(0x800962EFu)) != 5 && craft && !cinematic && !s_skip &&
+                           rd8(GA(0x7FDE821Au)) == 0;
+    s_retryOffered.store(inMission, std::memory_order_relaxed);
+    static int pressFrames = 0;
+    if (pressFrames > 0 && --pressFrames == 0) s_retryButtons.store(0, std::memory_order_relaxed);
+    // R2_RETRY_TEST=<seconds> (tests): Retry mission once the mission has been flown that long (frames
+    // at 60 Hz)
+    if (static const char* t = getenv("R2_RETRY_TEST"); t && *t) {
+        static int frames = 0;
+        if (inMission && ++frames == int(atof(t) * 60.0)) {
+            logf("test", "R2_RETRY_TEST: retry mission after %s s of flight", t);
+            s_retryRequest.store(true);
+        }
+    }
+    // The game's pause screen ends a mission only from its own ABORT (its fade timer, inside its
+    // loop): paused, Retry first presses START for the player (the pause screen's resume), then ends
+    // the mission once it plays again.
+    static bool pending = false;
+    static int waited = 0;
+    if (s_retryRequest.exchange(false)) pending = true, waited = 0;
+    if (!pending) return;
+    const bool paused = rd32(GA(0x7FDE8668u)) == 2;  // GameState: 2 paused
+    if (paused || (!inMission && waited > 0 && waited < 240)) {
+        if (paused && waited % 40 == 0) {
+            if (waited == 0) logf("game", "retry mission: the game is paused, START resumes it first");
+            s_retryButtons.store(0x1000, std::memory_order_relaxed);  // PAD_BUTTON_START
+            pressFrames = 3;
+        }
+        if (++waited >= 240) {
+            logf("game", "retry mission: the pause screen did not close (a page of it open?), nothing done");
+            pending = false;
+        }
+        return;
+    }
+    pending = false;
+    if (!inMission) {
+        logf("game", "retry mission: not in a mission now, nothing done");
+        return;
+    }
+    const u32 mission = rd32(GA(0x7FDE822Cu)), start = rd32(GA(0x7FDE8230u));
+    wr32(GA(0x7FDE8258u), mission);
+    s_retryStart = start;
+    wr32(GA(0x7FDE8254u), 4);  // mission mode's own restart (3 would show the results)
+    wr8(GA(0x7FDE8270u), 1);   // aborted: no results, nothing recorded
+    wr8(GA(0x7FDE821Au), 1);   // the mission ends
+    logf("game", "retry mission: mission %u (start point %u) ends as ABORT MISSION does", mission, start);
+}
+
+// --- Refund bonus missions (issue #66) ---------------------------------------------------------
+// Points: the pilot record (progress block 0x7FE1C4A0 + [+2] * 288) +0x48, u16. The results
+// (0x7FD73A20) add a medal's points when it improves (bronze 3, silver 6, gold 10; the medal byte
+// at record +0x0C + mission: 0 never played, 1 completed, 2 bronze, 3 silver, 4 gold - recorded by
+// 0x7FD57D50). SELECT MISSION (the briefing room, 0x7FD806C0) keeps a state table at 0x7FDE6990:
+// two rows (main, bonus) of 13 entries {u32 state, u8 mission, u8 cost, u8 slot, u8}; the bonus
+// row's purchasable missions cost 20 / 30 / 30 / 40 / 20. Buying (0x7FD81200): points -= cost,
+// state 3, then 0x7FD7F870 turns the table into the record's masks (+0x40 bit: state 3, open;
+// +0x44 bit: state 2, offered for purchase; bits 0-12 main row, 16-28 bonus row) and 0x7FD57F7C
+// stores them; entering the screen, 0x7FD7F6F0 rebuilds the table from the masks. A refund gives
+// each bought bonus mission back its cost, takes off what its own medal earned, erases that medal
+// (as the issue asks: craft unlocked by medals follow the game's own rules from then on), and
+// puts it back on sale (+0x40 bit cleared, +0x44 bit set, table state 3 -> 2). Bonus missions
+// opened by passcode (cheat flags +0x654 0x10000-0x100000) cost nothing: then no refund. Found
+// from the briefing room's generated code (the "Purchasing" path and the masks' helpers).
+namespace {
+std::atomic<bool> s_refundRequest{false};
+std::mutex s_refundMutex;
+std::string s_refundResult;  // shown by the menu (mission::refundResult)
+}  // namespace
+
+static void refundFrame() {
+    // R2_REFUND_TEST=<seconds> (tests): the refund once, that long after the game's first frame (60 Hz frames)
+    if (static const char* t = getenv("R2_REFUND_TEST"); t && *t) {
+        static int frames = 0;
+        if (++frames == int(atof(t) * 60.0)) {
+            logf("test", "R2_REFUND_TEST: refund bonus missions");
+            s_refundRequest.store(true);
+        }
+    }
+    if (!s_refundRequest.exchange(false)) return;
+    std::string result;
+    const u32 prog = GA(0x7FE1C4A0u);
+    if (rd32(GA(0x7FDE8254u)) == 3) {
+        result = "Not during a mission: back in the menus, then refund.";
+    } else if (rd32(prog + 0x654) & 0x1F0000u) {
+        result = "Bonus missions were opened by passcode here: no points were spent on them, nothing refunded.";
+    } else {
+        const u32 pilot = prog + rd8(prog + 2) * 288;
+        u32 open = rd32(pilot + 0x40), offered = rd32(pilot + 0x44);
+        int points = rd16(pilot + 0x48), refunded = 0, back = 0, medalPoints = 0;
+        const u32 row = GA(0x7FDE6990u) + 104;  // the bonus row
+        for (u32 col = 0; col < 13; col++) {
+            const u32 e = row + col * 8;
+            const u32 missionId = rd8(e + 4), cost = rd8(e + 5);
+            const u32 bit = 1u << (16 + col);
+            if (missionId == 0xFF || cost == 0 || !(open & bit)) continue;
+            const u32 medal = rd8(pilot + 0x0C + missionId);
+            const int earned = medal == 2 ? 3 : medal == 3 ? 6 : medal == 4 ? 10 : 0;
+            back += int(cost);
+            medalPoints += earned;
+            refunded++;
+            open &= ~bit;
+            offered |= bit;
+            wr8(pilot + 0x0C + missionId, 0);
+            if (rd32(e) == 3) wr32(e, 2);
+            logf("game", "refund: bonus mission %u (column %u): %u points back, medal %u (%d points) erased", missionId, col, cost,
+                 medal, earned);
+        }
+        if (!refunded) {
+            result = "No bonus mission was bought with this pilot: nothing to refund.";
+        } else {
+            points = std::max(points + back - medalPoints, 0);
+            wr32(pilot + 0x40, open);
+            wr32(pilot + 0x44, offered);
+            wr16(pilot + 0x48, u16(points));
+            wr8(prog, 1);  // (dirty: the game saves it to the memory card)
+            char buf[200];
+            snprintf(buf, sizeof buf, "%d bonus mission%s back on sale: %d points back, %d taken off for their medals. You have %d points.",
+                     refunded, refunded == 1 ? "" : "s", back, medalPoints, points);
+            result = buf;
+        }
+    }
+    logf("game", "refund bonus missions: %s", result.c_str());
+    std::lock_guard lk(s_refundMutex);
+    s_refundResult = result;
+}
+
+namespace mission {
+bool retryAvailable() { return s_retryOffered.load(std::memory_order_relaxed); }
+void retry() { s_retryRequest.store(true); }
+void refundBonusMissions() {
+    {
+        std::lock_guard lk(s_refundMutex);
+        s_refundResult.clear();
+    }
+    s_refundRequest.store(true);
+}
+std::string refundResult() {
+    std::lock_guard lk(s_refundMutex);
+    return s_refundResult;
+}
+}  // namespace mission
 
 namespace unlocks {
 const char* name(int i) { return i >= 0 && i < Count ? kUnlocks[i].name : ""; }
@@ -2106,7 +2285,9 @@ namespace {
 std::atomic<u16> s_mouseButtons{0};
 }  // namespace
 
-u16 mouseMenuPadButtons() { return s_mouseButtons.load(std::memory_order_relaxed); }
+u16 mouseMenuPadButtons() {  // (and Retry mission's START on the pause screen)
+    return u16(s_mouseButtons.load(std::memory_order_relaxed) | s_retryButtons.load(std::memory_order_relaxed));
+}
 
 static void mouseMenuUpdate(Ctx& c) {
     static u16 held = 0;
