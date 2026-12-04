@@ -59,6 +59,11 @@ cmake --build "$build" --target red_two
 if [ -f "$root/build/initial_pipeline_cache.db" ]; then
     cp "$root/build/initial_pipeline_cache.db" "$build/Red Two.app/Contents/Resources/"
 fi
+# Release builds (-DR2_RELEASE=ON) lose the debug map: its object file paths name the folder Red
+# Two was built in (/Users/<you>/...). strip -S keeps the symbol table, so crash stacks keep names.
+if grep -q '^R2_RELEASE:BOOL=ON' "$build/CMakeCache.txt"; then
+    strip -S "$build/Red Two.app/Contents/MacOS/Red Two"
+fi
 # ad-hoc signature over the whole bundle (arm64 code must be signed to run)
 codesign --force --deep --sign - "$build/Red Two.app"
 echo "built $build/Red Two.app"
