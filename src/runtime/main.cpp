@@ -523,7 +523,8 @@ bool envFlag(const char* name) {
 }
 
 const char* symName(u32 addr) {
-    for (const SymName* s = g_symNames; s->name; s++)
+    if (!g_region) return nullptr;
+    for (const SymName* s = g_region->names; s->name; s++)
         if (s->addr == addr) return s->name;
     return nullptr;
 }
@@ -539,6 +540,24 @@ std::string describeAddr(u32 addr) {
 
 // The disc: an ISO/GCM or RVZ/WIA image (src/common/disc_image.cpp), opened and read by
 // disc_reader.cpp (discOpen, discRead, the DVD drive's reads on a thread of their own).
+
+static const std::string* s_discPathForId = nullptr;
+void setDiscPathForId(const std::string* path) { s_discPathForId = path; }
+
+std::string currentGameId() {
+    if (*regionId()) return regionId();
+    static std::string lastPath, lastId;
+    const std::string path = s_discPathForId ? *s_discPathForId : std::string();
+    if (path.empty()) return "GSWE64";
+    if (path != lastPath) {
+        lastPath = path;
+        lastId.clear();
+        std::string err;
+        char id[6] = {};
+        if (auto img = disc::open(path, err); img && img->read(0, id, 6) && findRegion(std::string(id, 6))) lastId.assign(id, 6);
+    }
+    return lastId.empty() ? "GSWE64" : lastId;
+}
 
 std::string discProblem(const std::string& path, std::string* what) {
     if (path.empty()) return "No disc image chosen.";
@@ -561,10 +580,15 @@ std::string discProblem(const std::string& path, std::string* what) {
         *what = (name.empty() ? std::string("a disc") : name) + " (" + id + (hdr[7] ? ", revision " + std::to_string(hdr[7]) : "") +
                 "), " + img->kind() + " image, " + size;
     }
-    if (id == "GSWE64") return hdr[7] == 0 ? std::string() : "This is revision " + std::to_string(hdr[7]) + " of the disc; Red Two was made from revision 0.";
-    if (id.compare(0, 3, "GSW") == 0)
-        return "This is Rogue Leader for another region (" + id + "); Red Two needs the USA release (GSWE64).";
-    return "This is " + (name.empty() ? std::string("another game") : name) + " (" + id + "), not Rogue Leader (USA, GSWE64).";
+    // every release built into this program (USA GSWE64, Europe GSWP64, Japan GSWJ13), revision 0
+    if (findRegion(id))
+        return hdr[7] == 0 ? std::string() : "This is revision " + std::to_string(hdr[7]) + " of the disc; Red Two was made from revision 0.";
+    if (id.compare(0, 3, "GSW") == 0) {
+        const char* where = regionName(id);
+        return "This is Rogue Leader for " + (*where ? std::string(where) : std::string("another region")) + " (" + id +
+               "); this copy of Red Two runs " + regionList() + ".";
+    }
+    return "This is " + (name.empty() ? std::string("another game") : name) + " (" + id + "), not Rogue Leader (" + regionList() + ").";
 }
 
 static u32 be32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
@@ -832,7 +856,7 @@ void viFrameHook() {
 static u32 bootDisc() {
     u8 hdr[0x440];
     if (!discRead(0, hdr, sizeof hdr)) fatal("cannot read the disc header");
-    if (memcmp(hdr, "GSWE64", 6) != 0) fatal("this is not Star Wars: Rogue Leader (USA): game ID %.6s", (const char*)hdr);
+    if (memcmp(hdr, regionId(), 6) != 0) fatal("the disc changed: game ID %.6s, not %s", (const char*)hdr, regionId());
     if (hdr[7] != 0) fatal("unsupported disc revision %u (rev 0 is supported)", hdr[7]);
     const u32 dolOff = be32(hdr + 0x420), fstOff = be32(hdr + 0x424), fstSize = be32(hdr + 0x428),
               fstMax = be32(hdr + 0x42C);
@@ -1054,7 +1078,8 @@ static void logSessionHeader(int argc, char** argv) {
 // The disc image when none was given (--disc): the usual names in the working folder and
 // orig/, then every .iso / .gcm / .ciso / .rvz / .wia in the folders a player keeps it in - this
 // program's, the AppImage's, the user data folder (%APPDATA%\Red Two, ~/.local/share/Red Two),
-// and on Linux EmuDeck's (~/Emulation/roms/gc) - whose disc ID is GSWE64.
+// and on Linux EmuDeck's (~/Emulation/roms/gc) - whose disc ID is one of the releases built in
+// (USA GSWE64 first if there are several: then the launcher's disc page picks another).
 static std::string findDisc() {
     namespace fs = std::filesystem;
     for (const char* p : {"orig/GSWE64.iso", "orig/GSWE64.rvz", "GSWE64.rvz", "GSWE64.iso"})
@@ -1062,6 +1087,7 @@ static std::string findDisc() {
             fclose(f);
             return p;
         }
+    std::string other;  // another release's disc, if no USA one turns up
     std::vector<fs::path> dirs = {fs::current_path()};
     if (const char* base = SDL_GetBasePath()) dirs.push_back(fs::path(std::u8string(base, base + strlen(base))));
     if (const char* ai = getenv("APPIMAGE")) dirs.push_back(fs::path(ai).parent_path());
@@ -1089,11 +1115,13 @@ static std::string findDisc() {
             const std::string path(u8.begin(), u8.end());
             std::string err;
             auto img = disc::open(path, err);
-            char id[6] = {};
-            if (img && img->read(0, id, 6) && !memcmp(id, "GSWE64", 6)) return path;
+            char id[8] = {};
+            if (!img || !img->read(0, id, 8) || id[7] != 0 || !rt::findRegion(std::string(id, 6))) continue;
+            if (!memcmp(id, "GSWE64", 6)) return path;
+            if (other.empty()) other = path;
         }
     }
-    return {};
+    return other;
 }
 
 #ifdef __ANDROID__
@@ -1112,16 +1140,16 @@ static std::string androidDisc() {
                 std::string err;
                 auto img = disc::open(path, err);
                 char id[8] = {};
-                if (img && img->read(0, id, 8) && !memcmp(id, "GSWE64", 6) && id[7] == 0) {
+                if (img && img->read(0, id, 8) && rt::findRegion(std::string(id, 6)) && id[7] == 0) {
                     rt::android::callVoidWithString("saveDiscUri", uri);
                     logf("disc", "the picked disc %s", uri.c_str());
                     return path;
                 }
                 close(fd);
-                logf("disc", "%s is not Rogue Leader (USA, GSWE64 revision 0)%s%s", uri.c_str(), err.empty() ? "" : ": ", err.c_str());
+                logf("disc", "%s is not Rogue Leader (%s, revision 0)%s%s", uri.c_str(), rt::regionList().c_str(), err.empty() ? "" : ": ", err.c_str());
                 if (asked)
                     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Red Two",
-                                             "That file is not Star Wars: Rogue Squadron II - Rogue Leader (USA, GSWE64, revision 0). "
+                                             "That file is not Star Wars: Rogue Squadron II - Rogue Leader (revision 0 of the USA, European or Japanese disc). "
                                              "Choose your disc image (.iso, .gcm, .ciso, .rvz or .wia).",
                                              nullptr);
             } else {
@@ -1130,7 +1158,7 @@ static std::string androidDisc() {
         }
         if (!asked)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Red Two",
-                                     "Red Two needs your own disc image of Star Wars: Rogue Squadron II - Rogue Leader (USA, GSWE64) "
+                                     "Red Two needs your own disc image of Star Wars: Rogue Squadron II - Rogue Leader (USA, Europe or Japan) "
                                      "as .iso, .gcm, .ciso, .rvz or .wia.\n\nChoose it on the next screen; Red Two remembers it.",
                                      nullptr);
         asked = true;
@@ -1221,7 +1249,6 @@ int main(int argc, char** argv) {
     diagStart();  // stall reports and perf lines in the log (profiler.cpp)
     s_t0Tb = tbNow();
     if (!memInit()) fatal("could not reserve the guest address space");
-    tableInit();
     // The disc: --disc, else the one chosen in the launcher before (setting disc_path), else the
     // usual places (findDisc: next to the program, the user folder, ...). None, or one that is not
     // Rogue Leader (USA, revision 0): the launcher (gfx::init) asks for it before anything boots.
@@ -1248,6 +1275,7 @@ int main(int argc, char** argv) {
     if (disc.empty()) fatal("no disc image picked");
 #endif
     if (disc.empty() && !gfxOn) fatal("no disc image: pass --disc <your Rogue Leader .iso or .rvz>");
+    setDiscPathForId(&disc);  // (per-release files before the game boots: the card, Dolphin's saves)
     ra::init(disc);  // RetroAchievements: logs in meanwhile, hashes the disc once it is known (if enabled)
     // the window first: its launcher asks for the disc if there is none (and the game boots after it)
     if (gfxOn) {
@@ -1257,6 +1285,14 @@ int main(int argc, char** argv) {
         input::init(false);  // scripted input still works without a renderer
     }
     if (!discOpen(disc)) fatal("cannot open the disc image %s", disc.c_str());
+    {  // the release this disc is (its recompiled code, the port's addresses for it)
+        char id[8] = {};
+        if (!discRead(0, id, 8)) fatal("cannot read the disc header");
+        const RegionCode* r = findRegion(std::string(id, 6));
+        if (!r) fatal("%.6s is not a release of Rogue Leader this program was built with (%s)", id, regionList().c_str());
+        selectRegion(r);
+        if (!regionUsa()) mods::codesInit();  // that release's codes (codes_<game ID>.ini)
+    }
     loadFst();
     loadLevelDirs();
     Ctx* boot = nullptr;
@@ -1276,6 +1312,6 @@ int main(int argc, char** argv) {
     hwInit();
     clockInit();  // the console's clock: the PC's local time (time of day in missions, issue #49)
     c.msr = 0x2032;  // FP, IR, DR, RI; interrupts off until the OS enables them
-    logf("boot", "%u recompiled functions; jumping to %s", g_funcCount, describeAddr(entry).c_str());
+    logf("boot", "%u recompiled functions; jumping to %s", g_region->funcCount, describeAddr(entry).c_str());
     threadsRun(entry);  // the boot fiber runs the game; this thread only takes save states now
 }

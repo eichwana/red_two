@@ -138,7 +138,7 @@ void startWrite(int slot) {
     Header h{};
     memcpy(h.magic, "R2ST", 4);
     h.version = kVersion;
-    memcpy(h.game, "GSWE64", 6);
+    memcpy(h.game, regionId(), 6);  // the release (one program holds several)
     h.exeBase = lay.exeBase;
     h.exeHash = lay.exeHash;
     h.guestBase = lay.guestBase;
@@ -192,7 +192,7 @@ bool readState(int slot) {
     }
     fclose(f);
     const HostLayout lay = hostLayout();
-    if (!ok || h.version != kVersion || memcmp(h.game, "GSWE64", 6) != 0) {
+    if (!ok || h.version != kVersion || memcmp(h.game, regionId(), 6) != 0) {
         snprintf(buf, sizeof buf, "STATE %d CANNOT BE READ", slot);
         s_error = buf;
         return false;
@@ -236,7 +236,7 @@ void finishWrites() { finishWrite(); }
 
 std::string slotPath(int slot) {
     char name[32];
-    snprintf(name, sizeof name, "/GSWE64_slot%d.r2s", slot);
+    snprintf(name, sizeof name, "/%s_slot%d.r2s", *regionId() ? regionId() : "GSWE64", slot);
     return stateDir() + name;
 }
 

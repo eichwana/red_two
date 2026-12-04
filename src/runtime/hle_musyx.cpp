@@ -1,5 +1,5 @@
 // MusyX CPU-side hooks (hooks.txt), see hw/musyx_dsp.cpp for the DSP side.
-#include "funcs.h"
+#include "table.h"
 #include "runtime.h"
 
 namespace rt {
@@ -12,7 +12,7 @@ void hle_salBuildCommandList(Ctx& c) {
     static u64 late = 0;
     if (c.r[4] > 3000 && late++ < 20) logf("musyx", "command list started %u us after the AI interrupt (ignored)", c.r[4]);
     c.r[4] = 0;
-    f_8001D9EC_orig(c);
+    ORIG(salBuildCommandList)(c);
 }
 
 }  // namespace rt

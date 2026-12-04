@@ -1,0 +1,4 @@
+# Names in this release's own addresses (the USA ones come through addrmap.txt).
+# <address> <name>
+80029410 RealMode               # SDK (newer than the USA disc's): OSInit's BAT setup runs Config24MB / Config48MB through it (rfi into real mode and back)
+7FD59058 TextLoad               # loads the text set by the game object's language (+0x22C: 0 English, 1 Japanese, 2 French, 3 German, 4 Italian, 5 Spanish, 6 British; jump table), set to a constant at the top-level loop's start (0x7FC0004C)

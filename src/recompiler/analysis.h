@@ -31,7 +31,16 @@ struct Config {
     std::set<uint32_t> idleLoops;            // spin-wait loop heads: block until an event is due
     std::set<uint32_t> noPollLoops;          // loop heads whose back-edges take no interrupts
     std::vector<uint32_t> embedded;          // layout.txt "embedded <addr>": DOL images inside the DOL
-    bool load(const std::string& dir);
+    // Another release of the game (GSWP64, GSWJ13): the USA config's addresses go through this
+    // map (config/<ID>/addrmap.txt: "<USA address> <this release's>"); empty for the USA release
+    std::string region = "GSWE64";
+    std::map<uint32_t, uint32_t> addrMap;
+    std::vector<std::string> notes;
+    bool loadMap(const std::string& path);
+    bool translate(uint32_t usa, uint32_t& here) const;
+    // dir: the USA config (symbols.txt, hooks.txt, layout.txt); extraDir: this release's own
+    // hooks.txt in its own addresses (optional)
+    bool load(const std::string& dir, const std::string& extraDir = "");
 };
 
 class Analysis {

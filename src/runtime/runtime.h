@@ -56,6 +56,37 @@ void vmFlushAll();
 void vmSetSdr1(u32 v);
 void vmAramReport();  // R2_VM_SLOTS: the game's ARAM swap slots
 
+// --- releases of the game (cpu.cpp) -----------------------------------------------------
+// One program holds the recompiled code of every release it was built with (USA GSWE64, Europe
+// GSWP64, Japan GSWJ13; table.h). The disc decides which one runs: selectRegion before the game
+// boots (also sets up the function tables). The port's own code names the game's functions and
+// data by their USA addresses; GA() gives the same thing's address in the release being run.
+struct RegionCode;
+const RegionCode* findRegion(const std::string& gameId);  // nullptr: not built into this program
+void selectRegion(const RegionCode* r);
+const char* regionId();          // "GSWE64" ... ("" before selectRegion)
+bool regionUsa();                // the USA release (GSWE64)
+std::string regionList();        // the releases built in, for messages ("USA (GSWE64), Europe (GSWP64)")
+const char* regionName(const std::string& gameId);  // "USA", "Europe", "Japan", or ""
+// The game ID of the disc being run, or before it boots of the disc chosen so far (the launcher
+// can pick another): "GSWE64" when none is known. For per-release files (the card, Dolphin's saves).
+std::string currentGameId();
+void setDiscPathForId(const std::string* path);  // main.cpp: the disc path it decides on (and the launcher changes)
+u32 regionAddr(u32 usa);         // fatal if the release has no counterpart (tools/region_match.py)
+bool regionAddrKnown(u32 usa, u32* here = nullptr);
+bool inGameCode(u32 a);          // inside the release's code sections (codes.cpp)
+// The address of a USA function / variable / code location in the release being run (once per
+// use site: the release never changes while the program runs)
+#define GA(usa) ([]() -> ::rt::u32 { static const ::rt::u32 v = ::rt::regionAddr(usa); return v; }())
+// An address in the running release's own terms, for something only that release has (not
+// translated; tools/region_match.py skips it)
+#define NATIVE(addr) (addr)
+// A hooked function's own translated body (hooks.txt "hle <name>"), by the hook's name
+GuestFn origFn(const char* hleName);
+#define ORIG(name) ([]() -> ::rt::GuestFn { static const ::rt::GuestFn f = ::rt::origFn(#name); return f; }())
+// Call the game's function at a guest address (e.g. GA(0x7FC14B8C))
+void dispatch(Ctx& c, u32 addr);
+
 // --- guest functions ------------------------------------------------------------------
 GuestFn lookupFn(u32 addr);
 GuestFn lookupOrig(u32 addr);  // translated body of a hooked function

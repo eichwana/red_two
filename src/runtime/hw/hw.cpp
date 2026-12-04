@@ -232,6 +232,10 @@ void viNoteFb(u32 hiOff) {
         s_viTop[1] = s_viTop[0];
         s_viTop[0] = addr;
     }
+    // The newer SDK of the European and Japanese discs puts the top field on the frame buffer's
+    // second line (TFBL = frame + one line) and the bottom field on its first (BFBL = frame); the
+    // USA disc's has them the other way round. BFBL comes second: a frame starts at the lower one.
+    if (hiOff == 0x24 && addr < s_viTop[0] && s_viTop[0] - addr <= 0x1000) s_viTop[0] = addr;
     if (std::find(s_viFbs.begin(), s_viFbs.end(), addr) != s_viFbs.end()) return;
     if (s_viFbs.size() >= 32) s_viFbs.erase(s_viFbs.begin());
     s_viFbs.push_back(addr);
@@ -453,6 +457,9 @@ void siTransfer() {
         si[0x20 + i] = (u32(resp[i * 4]) << 24) | (u32(resp[i * 4 + 1]) << 16) | (u32(resp[i * 4 + 2]) << 8) | resp[i * 4 + 3];
     si[SICOMCSR] &= ~1u;
     si[SICOMCSR] |= 0x80000000u;  // TCINT
+    // COMERR is this transfer's: the newer SDK (European / Japanese discs) reads a COMERR left over
+    // from probing an empty port as a collision on port 1 and never enabled its controller
+    si[SICOMCSR] &= ~0x20000000u;
     if (!ok) {
         si[SICOMCSR] |= 0x20000000u;           // COMERR
         si[SISR] |= 0x08u << (8 * (3 - ch));   // NOREP
@@ -532,7 +539,11 @@ void sramInit() {
     sramSetFlashId(0, zero);
     sramSetFlashId(1, zero);
     s_sram[0x13] = 0x2C;  // flags: stereo
-    s_sram[0x12] = 0;     // English
+    s_sram[0x12] = 0;     // English (the game does not ask: its text is a constant per disc, hle_TextLoad)
+    // The European disc: EuRGB60 on (ntd bit 6), as a PAL console set to 60 Hz. Its boot screen
+    // then offers 50 / 60 Hz (0x7FC03DE8: OSGetEuRgb60Mode, or B held at power-on); without it,
+    // it runs the PAL 50 Hz picture (a 498-line frame buffer) the port is not made for.
+    if (!strcmp(regionId(), "GSWP64")) s_sram[0x11] |= 0x40;
     u16 sum = 0, inv = 0;
     for (int i = 0; i < 4; i++) {
         const u16 w = u16(s_sram[0x0C + 2 * i] << 8 | s_sram[0x0D + 2 * i]);
@@ -671,23 +682,26 @@ void cardInit(int slot, const std::string& path) {
 }  // namespace (reopened below)
 
 // --- card images for the save importer (runtime.h) ----------------------------------------
+// One card per release of the game (<game ID>_A.raw: GSWE64_A.raw for the USA disc, GSWP64_A.raw,
+// GSWJ13_A.raw), as Dolphin keeps one per region: each release saves under its own game code.
 std::string cardImagePath(int slot) {
     if (slot != 0) return {};
     const char* env = getenv("R2_CARD_A");
     if (env && *env) return env;
+    const std::string name = currentGameId() + "_A.raw";
 #ifndef _WIN32
     // Linux (an AppImage starts in any folder): saves/ of the working folder if it has the card,
     // else the user data folder's (~/.local/share/Red Two/saves/)
-    if (FILE* f = fopen("saves/GSWE64_A.raw", "rb")) {
+    if (FILE* f = fopen(("saves/" + name).c_str(), "rb")) {
         fclose(f);
-        return "saves/GSWE64_A.raw";
+        return "saves/" + name;
     }
-    if (const std::string u = mods::userDir(); !u.empty()) return u + "saves/GSWE64_A.raw";
+    if (const std::string u = mods::userDir(); !u.empty()) return u + "saves/" + name;
 #else
     // Windows: the portable user folder's (else saves\ of the working folder, as before)
-    if (mods::portable()) return mods::userDir() + "saves\\GSWE64_A.raw";
+    if (mods::portable()) return mods::userDir() + "saves\\" + name;
 #endif
-    return "saves/GSWE64_A.raw";
+    return "saves/" + name;
 }
 
 bool cardCurrentImage(int slot, std::vector<u8>& out) {
@@ -1083,7 +1097,7 @@ u64 s_aiDue = 0;           // when the AI DMA block playing now ends
 // and running the synth for the next frame, interrupts enabled). An AI interrupt taken while
 // either is set loses that frame's mix.
 // salAIBufferBase r13-18380 (four 0x280-byte blocks) precedes them.
-constexpr u32 kSalAIBufferBase = 0x000965D4;  // salLogicIsWaiting +8, salLogicActive +12
+#define kSalAIBufferBase (GA(0x800965D4u) & 0x01FFFFFFu)  // physical; salLogicIsWaiting +8, salLogicActive +12
 u32 rdPhys32(const u8* p) { return (u32(p[0]) << 24) | (u32(p[1]) << 16) | (u32(p[2]) << 8) | p[3]; }
 // the DMA plays MusyX's buffers (else nothing waits: boot, other AI users)
 bool musyxPlaying() {
@@ -1392,7 +1406,7 @@ void peFinish() {
 std::string gpuStateText() {
     char b[160];
     snprintf(b, sizeof b, "; PE_CTRL %04X, PI cause %05X mask %05X, frames in flight %u", pe[0x0A / 2], pi_intsr, pi_intmr,
-             peekGuest32(0x7FE0C670));
+             *regionId() ? peekGuest32(GA(0x7FE0C670u)) : 0u);
     return gxFifoText() + b;
 }
 

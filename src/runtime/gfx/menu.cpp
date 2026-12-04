@@ -1196,6 +1196,28 @@ void pageGame(settings::Settings& s) {
                              : "Your Rogue Leader disc image: where it is, or choose another (from the next start).",
                   discReady() ? kText : kAmber))
         discPageOpen();
+    // The European and Japanese discs hold the text of every language (hle_game.cpp hle_TextLoad)
+    if (const std::string id = currentGameId(); id != "GSWE64" || s.gameLanguage != settings::GameLanguage::Disc) {
+        static std::string discLabel;
+        discLabel = id == "GSWJ13" ? "The disc's (Japanese)" : id == "GSWP64" ? "The disc's (British English)" : "The disc's";
+        const auto label = [](settings::GameLanguage l) -> const char* {
+            switch (l) {
+            case settings::GameLanguage::English: return "English (USA)";
+            case settings::GameLanguage::British: return "English (UK)";
+            case settings::GameLanguage::French: return "Fran" "\xC3\xA7" "ais";  // (UTF-8)
+            case settings::GameLanguage::German: return "Deutsch";
+            case settings::GameLanguage::Italian: return "Italiano";
+            case settings::GameLanguage::Spanish: return "Espa" "\xC3\xB1" "ol";
+            case settings::GameLanguage::Japanese: return "Japanese";
+            default: return discLabel.c_str();
+            }
+        };
+        if (enumRow("Text language", s.gameLanguage, +label,
+                    "The European and Japanese discs carry the game's text in seven languages and show one: menus, "
+                    "briefings, subtitles. Pick another here (from the next start); speech stays as recorded. The USA disc "
+                    "has English only."))
+            s_changed = true;
+    }
     if (toggleRow("Show launcher at start", s.launcher,
                   s_launcher ? "Off: from the next start Red Two goes straight into the game. The launcher comes back "
                                "with this switch in the in-game menu (F1 or the controller's Back)."
@@ -1784,7 +1806,7 @@ void browseOpen(const std::string& dir) {
     case mods::FolderKind::Pack: s_browseNote = "This is a texture pack folder: its textures load."; break;
     case mods::FolderKind::HoldsPack: s_browseNote = "Holds a texture pack: " + pack + " loads."; break;
     default:
-        s_browseNote = "No GSWE64 folder here: open your pack's folder, or use this one only if the pack's files are "
+        s_browseNote = "No GSWE64 (or GSWP64, GSWJ13, GSW) folder here: open your pack's folder, or use this one only if the pack's files are "
                        "inside it.";
         break;
     }
@@ -2042,7 +2064,7 @@ void pageDisc() {
     ImGui::Dummy(ImVec2(0, 8.f * s_ui));
     ImGui::PushStyleColor(ImGuiCol_Text, vec(kDim));
     ImGui::TextWrapped("Red Two plays from your own disc image of Star Wars: Rogue Squadron II - Rogue Leader for the "
-                       "GameCube (USA, GSWE64, revision 0): an .iso, .gcm, .ciso, .rvz or .wia file, as Dolphin uses them. "
+                       "GameCube (USA GSWE64, Europe GSWP64 or Japan GSWJ13, revision 0): an .iso, .gcm, .ciso, .rvz or .wia file, as Dolphin uses them. "
                        "Choose it once; Red Two remembers where it is.");
     ImGui::PopStyleColor();
 }
@@ -2123,7 +2145,7 @@ void pageBrowse(settings::Settings& s) {
         if (e.file) continue;
         ImGui::PushID(int(i));
         if (folderRow(e.name.c_str(), e.pack ? "TEXTURE PACK" : "OPEN",
-                      e.pack ? "A Rogue Leader texture pack (GSWE64): open it, then Use this folder." : "Open this folder.",
+                      e.pack ? "A Rogue Leader texture pack: open it, then Use this folder." : "Open this folder.",
                       e.pack ? kAmber : kDim))
             go = e.path;
         ImGui::PopID();
@@ -2195,8 +2217,8 @@ void pageMods(settings::Settings& s) {
         const int row = s_row;
         std::string caption = "CHOOSE", help;
         if (s.texturesFolder.empty()) {
-            help = "Pick the folder of a texture pack you downloaded, e.g. in Downloads: the one holding GSWE64, or "
-                   "GSWE64 itself. No need to copy it anywhere.";
+            help = "Pick the folder of a texture pack you downloaded, e.g. in Downloads: the one holding GSWE64 (or GSWP64, GSWJ13, GSW), or "
+                   "that folder itself. No need to copy it anywhere.";
         } else {
             // the folder's name and what loaded from it, on the row itself (issue #42: the count
             // was only in this row's description, and NONE FOUND further down - Dolphin's import -
@@ -3463,7 +3485,7 @@ static float ownFrameAspect() {
     if (s.aspect == settings::Aspect::R4_3) return 0.f;
     if (movieFullscreenActive()) return 4.f / 3.f;
     const u32 lines = viXfbLines();
-    if (s.cinemaBars && lines > 0 && lines < 400 && peekGuest32(0x7FDE8254) != 6) return 4.f / 3.f * 480.f / float(lines);
+    if (s.cinemaBars && lines > 0 && lines < 400 && (!*regionId() || peekGuest32(GA(0x7FDE8254u)) != 6)) return 4.f / 3.f * 480.f / float(lines);
     return 0.f;
 }
 

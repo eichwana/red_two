@@ -31,6 +31,18 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: disc
+    attributes:
+      label: Your disc
+      description: The session log names it too ("release:" near the start).
+      options:
+        - USA (GSWE64)
+        - Europe (GSWP64)
+        - Japan (GSWJ13)
+    validations:
+      required: true
+
   - type: textarea
     id: what
     attributes:
@@ -84,7 +96,7 @@ body:
     attributes:
       label: Before you send it
       options:
-        - label: I'm playing my own disc image of the USA release (GSWE64, revision 0)
+        - label: I'm playing my own disc image of the game (USA, European or Japanese release, revision 0)
           required: true
         - label: The log I attached is from the play session where the problem happened, not from a later start of Red Two (I checked its date and time)
           required: true

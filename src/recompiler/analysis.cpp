@@ -27,12 +27,45 @@ static bool readLines(const std::string& path, std::vector<std::vector<std::stri
     return true;
 }
 
-bool Config::load(const std::string& dir) {
+bool Config::loadMap(const std::string& path) {
+    std::vector<std::vector<std::string>> lines;
+    if (!readLines(path, lines)) {
+        fprintf(stderr, "cannot read %s\n", path.c_str());
+        return false;
+    }
+    for (auto& l : lines) {
+        if (l.size() < 2 || l[1].find('?') != std::string::npos) continue;  // "????????": not found
+        addrMap[uint32_t(std::stoul(l[0], nullptr, 16))] = uint32_t(std::stoul(l[1], nullptr, 16));
+    }
+    return true;
+}
+
+bool Config::translate(uint32_t usa, uint32_t& here) const {
+    if (region == "GSWE64") {
+        here = usa;
+        return true;
+    }
+    auto it = addrMap.find(usa);
+    if (it == addrMap.end()) return false;
+    here = it->second;
+    return true;
+}
+
+bool Config::load(const std::string& dir, const std::string& extraDir) {
     std::vector<std::vector<std::string>> lines;
     if (readLines(dir + "/symbols.txt", lines)) {
+        for (auto& l : lines) {
+            if (l.size() < 2) continue;
+            uint32_t a;
+            if (translate(uint32_t(std::stoul(l[0], nullptr, 16)), a)) names[a] = l[1];
+            else notes.push_back("symbol " + l[1] + " (" + l[0] + ") has no " + region + " address");
+        }
+    }
+    lines.clear();
+    // this release's own names (its own addresses), e.g. SDK functions the USA disc does not have
+    if (!extraDir.empty() && readLines(extraDir + "/symbols.txt", lines))
         for (auto& l : lines)
             if (l.size() >= 2) names[uint32_t(std::stoul(l[0], nullptr, 16))] = l[1];
-    }
     lines.clear();
     if (readLines(dir + "/layout.txt", lines)) {
         for (auto& l : lines)
@@ -41,6 +74,8 @@ bool Config::load(const std::string& dir) {
     lines.clear();
     std::map<std::string, uint32_t> byName;
     for (auto& [a, n] : names) byName[n] = a;
+    // nativeAddrs: an address written in this release's own terms (extraDir), not the USA's
+    bool nativeAddrs = false;
     auto resolve = [&](const std::string& s, uint32_t& a) {
         if (auto it = byName.find(s); it != byName.end()) {
             a = it->second;
@@ -49,18 +84,25 @@ bool Config::load(const std::string& dir) {
         try {
             size_t pos = 0;
             a = uint32_t(std::stoul(s, &pos, 16));
-            return pos == s.size();
+            return pos == s.size() && (nativeAddrs || translate(a, a));
         } catch (...) {
             return false;
         }
     };
     lines.clear();
-    if (readLines(dir + "/hooks.txt", lines)) {
-        for (auto& l : lines) {
+    std::vector<std::vector<std::string>> extra;
+    if (!extraDir.empty()) readLines(extraDir + "/hooks.txt", extra);
+    const size_t usaLines = readLines(dir + "/hooks.txt", lines) ? lines.size() : 0;
+    lines.insert(lines.end(), extra.begin(), extra.end());
+    if (!lines.empty()) {
+        for (size_t i = 0; i < lines.size(); i++) {
+            auto& l = lines[i];
+            nativeAddrs = i >= usaLines;
             if (l.size() < 2) continue;
             uint32_t a;
             if (!resolve(l[1], a)) {
-                fprintf(stderr, "hooks.txt: unknown symbol %s\n", l[1].c_str());
+                fprintf(stderr, "hooks.txt: unknown symbol %s%s\n", l[1].c_str(),
+                        region == "GSWE64" ? "" : (" (or no " + region + " address for it in addrmap.txt)").c_str());
                 return false;
             }
             if (l[0] == "hle") hooks[a] = names.count(a) ? names[a] : l[1];
