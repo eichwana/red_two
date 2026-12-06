@@ -243,10 +243,19 @@ void hle_GameFrameDelta(Ctx& c) {
     }
     // The European disc's boot question "Do you want to display the game in 60 Hz mode?" (shown
     // since the port turns EuRGB60 on, hw.cpp sramInit; 0x7FC03DE8 in GSWP64): 10 s of its own
-    // countdown with Yes highlighted, then that answer. Skip intro logos takes it at once. Its
-    // state is GSWP64's 0x7FDE9708 (the USA disc has no such screen): +41 shown, +48 seconds left.
-    if (s.skipLogos && !strcmp(regionId(), "GSWP64") && rd8(NATIVE(0x7FDE9731u)) && s2d(rd32(NATIVE(0x7FDE9738u))) > 0.0)
+    // countdown with Yes highlighted, then that answer. Its state is GSWP64's 0x7FDE9708 (the USA
+    // disc has no such screen): +41 shown, +48 seconds left. Taken at once, always (it was with
+    // Skip intro logos only): No gave the PAL 50 Hz picture, which the port does not draw right -
+    // each 498-line frame is two 226-line EFB copies the hardware stretches by 1.1 (BP 0x4E, copy
+    // bit 10) to lines 0 and 248, and the composed XFB placed them unstretched: a black band in
+    // the middle of every screen and bars below (2026-12-06, looking into issue #84). The port's
+    // own frame rate setting decides the speed anyway.
+    if (!strcmp(regionId(), "GSWP64") && rd8(NATIVE(0x7FDE9731u)) && s2d(rd32(NATIVE(0x7FDE9738u))) > 0.0) {
         wr32(NATIVE(0x7FDE9738u), 0);
+        static bool logged = false;
+        if (!logged) logf("boot", "the 60 Hz question answered Yes (the 50 Hz picture is not drawn right)");
+        logged = true;
+    }
 
     static double skipHold = 0.0;  // seconds B has been held
     static bool skipBootOnce = false;
