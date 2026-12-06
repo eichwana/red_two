@@ -146,7 +146,8 @@ version is out and opens its page; install the new APK over the old one.
   B (right) = X, Y = Y; LT/RT = L/R (throttle and brake), LB and RB = Z (hold with the stick to roll),
   right stick = C-stick, Menu = Start (a PlayStation
   controller: cross = A, circle = B, square = X, triangle = Y). Keyboard: WASD or arrows steer, Space = A (fire),
-  Left Shift = B, E = X, Q = Y, R = Z, 1/2 = L/R, Enter = Start, IJKL = C-stick, TFGH = D-pad.
+  Left Shift = B, E = X, Q = Y, R = Z, 1/2 = L/R, 3/4 = L/R half pressed, Enter = Start, IJKL = C-stick,
+  TFGH = D-pad.
 - The game's button prompts show your controller's buttons (the one each GameCube button is
   bound to, e.g. "PRESS (Y)" and SELECT CRAFT's "(B) > pilot"): the PlayStation symbols on a
   PS3 / PS4 / PS5 controller, the Switch letters on a Switch Pro Controller or Joy-Cons, the Xbox
@@ -163,7 +164,9 @@ version is out and opens its page; install the new APK over the old one.
   the whole pull, and the click at the end gives full boost or full brake. **Move trigger clicks to
   LB / RB** (Controls) puts the clicks on the bumpers instead, so the triggers only throttle and
   brake (roll, Z, then moves to the right stick click). Bars on the Controls page show both
-  triggers and what the game gets.
+  triggers and what the game gets. **L TRIGGER HALF / R TRIGGER HALF** (Controls; keys 3 and 4)
+  press a trigger part of the way without its click, from a key or button: a gentle brake, as
+  Tatooine Training's brake lesson asks. **Half press** sets how far (10-90%, 50 at first).
 - **GameCube controllers** through Nintendo's official USB adapter (WUP-028, or an adapter in its
   mode, such as a Mayflash switched to "Wii U"): each of the adapter's four ports is its own
   controller, with its own settings, the GameCube's real analog triggers and rumble (plug in the
@@ -187,9 +190,10 @@ version is out and opens its page; install the new APK over the old one.
   touch or a finger on the touchpad keeps it on while it rests there. Steam Input hides the gyro:
   turn it off for Red Two (Properties > Controller).
 - **Mouse aiming** (Controls, off by default): in flight the pointer is locked to the window and
-  moving the mouse turns the craft, as far as the mouse moved (up to the craft's own limit); the
-  left button fires, the right one the secondary weapon. Mouse speed and Invert mouse Y are next to
-  it. Menus, the pause screen and cutscenes keep the pointer.
+  moving the mouse turns the craft, as far as the mouse moved (up to the craft's own limit). Its
+  buttons - left, right, middle, back and forward - press any GameCube button or trigger you pick
+  there (left fires and right the secondary weapon at first). Mouse speed and Invert mouse Y are
+  next to it. Menus, the pause screen and cutscenes keep the pointer.
 - **Flight sticks and other joysticks** SDL has no gamepad layout for (a SideWinder, for example)
   get a generic one: the first two axes steer, the next two are the C-stick and the next two the
   triggers, the buttons are A, B, X, Y, the bumpers, Back, Start and the stick clicks in that order,

@@ -118,6 +118,7 @@ void set(const std::string& key, const std::string& value) {
     else if (key == "gyro") { if (n >= 0 && n < int(GyroMode::Count)) s.gyroMode = GyroMode(n); }
     else if (key == "gyro_button") s.gyroButton = value;
     else if (key == "bumper_clicks") s.bumperClicks = parseBool(value);
+    else if (key == "trigger_half") s.triggerHalf = std::clamp(n, kTriggerHalfMin, kTriggerHalfMax);
     else if (key == "invert_y") s.invertY = parseBool(value);
     else if (key == "gc_menu_b_back") s.gcMenuBBack = parseBool(value);
     else if (key == "gyro_speed_x") s.gyroSpeedX = std::clamp(n, kGyroSpeedMin, kGyroSpeedMax);
@@ -133,6 +134,12 @@ void set(const std::string& key, const std::string& value) {
             if (key == base + "_pad") return void(s.hotkeyPad[a] = value);
             if (key == base + "_keys") return void(s.hotkeyKeys[a] = value);
         }
+        for (int b = 0; b < int(std::size(kMouseButtonNames)); b++)
+            if (key == std::string("mouse_") + kMouseButtonNames[b]) {
+                for (const auto& t : kMouseTargets)
+                    if (value == t.name) return void(s.mouseButtons[b] = value);
+                return void(logf("config", "mouse_%s: unknown target '%s'", kMouseButtonNames[b], value.c_str()));
+            }
         logf("config", "unknown setting '%s'", key.c_str());
     }
 }
@@ -224,12 +231,15 @@ std::string summary() {
              "disc_path=%s launcher=%d check_updates=%d discord_presence=%d fullscreen=%d resolution=%s msaa=%d anisotropy=%d aspect=%s fps=%d vsync=%d ubershaders=%d precompile_shaders=%d full_cpu_speed=%d hud_edges=%d tile_menus=%d cinematic_bars=%d game_dither=%d "
              "show_fps=%d volume=%d background_audio=%d speakers=%s game_language=%s skip_logos=%d skip_cutscenes=%d mission_time_no_cutscenes=%d fast_disc=%d invincible=%d "
              "infinite_lives=%d infinite_ammo=%d perfect_stats=%d all_craft=%d custom_textures=%d prefetch_textures=%d "
-             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d invert_y=%d gc_menu_b_back=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d mouse_aim=%d mouse_speed=%d mouse_invert_y=%d state_slot=%d achievements=%d ra_account=%s ra_notifications=%d ra_encore=%d",
+             "textures_folder=%s button_prompts=%s stick_deadzone=%d stick_sensitivity=%d stick_curve=%s cstick_deadzone=%d cstick_sensitivity=%d bumper_clicks=%d trigger_half=%d invert_y=%d gc_menu_b_back=%d gyro=%s gyro_button=%s gyro_speed=%d/%d gyro_invert_y=%d mouse_aim=%d mouse_speed=%d mouse_invert_y=%d mouse_buttons=%s/%s/%s/%s/%s state_slot=%d achievements=%d ra_account=%s ra_notifications=%d ra_encore=%d",
              s.discPath.empty() ? "-" : s.discPath.c_str(), s.launcher, s.checkUpdates, s.discordPresence, s.fullscreen, resolutionName(s.resolution), s.msaa, s.anisotropy, aspectName(s.aspect), s.fps, s.vsync, s.ubershaders, s.precompileShaders, s.fullCpuSpeed, s.hudEdges,
              s.tileMenus, s.cinemaBars, s.gameDither, s.showFps, s.volume, s.backgroundAudio, speakersName(s.speakers), gameLanguageName(s.gameLanguage), s.skipLogos, s.skipCutscenes, s.missionTimeNoCutscenes,
              s.fastDisc, s.invincible, s.infiniteLives, s.infiniteAmmo, s.perfectStats, s.allCraft, s.customTextures,
-             s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, s.invertY, s.gcMenuBBack, gyroModeName(s.gyroMode),
-             s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.mouseAim, s.mouseSpeed, s.mouseInvertY, s.stateSlot, s.achievements, s.raUser.empty() ? "-" : "set"  /* (no account name: players attach the log) */,
+             s.prefetchTextures, s.texturesFolder.empty() ? "-" : s.texturesFolder.c_str(), buttonPromptsName(s.buttonPrompts), s.stickDeadzone, s.stickSensitivity, stickCurveName(s.stickCurve), s.cStickDeadzone, s.cStickSensitivity, s.bumperClicks, s.triggerHalf, s.invertY, s.gcMenuBBack, gyroModeName(s.gyroMode),
+             s.gyroButton.c_str(), s.gyroSpeedX, s.gyroSpeedY, s.gyroInvertY, s.mouseAim, s.mouseSpeed, s.mouseInvertY,
+             s.mouseButtons[0].empty() ? "-" : s.mouseButtons[0].c_str(), s.mouseButtons[1].empty() ? "-" : s.mouseButtons[1].c_str(),
+             s.mouseButtons[2].empty() ? "-" : s.mouseButtons[2].c_str(), s.mouseButtons[3].empty() ? "-" : s.mouseButtons[3].c_str(),
+             s.mouseButtons[4].empty() ? "-" : s.mouseButtons[4].c_str(), s.stateSlot, s.achievements, s.raUser.empty() ? "-" : "set"  /* (no account name: players attach the log) */,
              s.raNotifications, s.raEncore);
     return b;
 }
@@ -315,6 +325,9 @@ bool save() {
     fprintf(f, "gyro=%d\n", int(s.gyroMode));
     fprintf(f, "# the triggers' clicks (full boost / brake) on LB / RB, the triggers analog only, Z on the right stick click\n");
     fprintf(f, "bumper_clicks=%d\n", s.bumperClicks);
+    fprintf(f, "# percent (%d-%d) of a trigger's range the half-press bindings (L / R TRIGGER HALF) give\n", kTriggerHalfMin,
+            kTriggerHalfMax);
+    fprintf(f, "trigger_half=%d\n", s.triggerHalf);
     fprintf(f, "invert_y=%d\n", s.invertY);
     fprintf(f, "# a GameCube controller in the menus: 1 = B goes back and X clears, 0 = by position like other controllers\n");
     fprintf(f, "gc_menu_b_back=%d\n", s.gcMenuBBack);
@@ -324,10 +337,13 @@ bool save() {
     fprintf(f, "gyro_speed_x=%d\n", s.gyroSpeedX);
     fprintf(f, "gyro_speed_y=%d\n", s.gyroSpeedY);
     fprintf(f, "gyro_invert_y=%d\n", s.gyroInvertY);
-    fprintf(f, "# mouse aiming in flight (the pointer locked to the window; left button A, right B), speed in percent\n");
+    fprintf(f, "# mouse aiming in flight (the pointer locked to the window), speed in percent\n");
     fprintf(f, "mouse_aim=%d\n", s.mouseAim);
     fprintf(f, "mouse_speed=%d\n", s.mouseSpeed);
     fprintf(f, "mouse_invert_y=%d\n", s.mouseInvertY);
+    fprintf(f, "# what the mouse's buttons press while it aims: a, b, x, y, z, l, r, lhalf, rhalf, start, up, down, left, right or nothing\n");
+    for (int b = 0; b < int(std::size(kMouseButtonNames)); b++)
+        fprintf(f, "mouse_%s=%s\n", kMouseButtonNames[b], s.mouseButtons[b].c_str());
     fprintf(f, "# RetroAchievements (softcore): the account and its login token (not the password)\n");
     fprintf(f, "achievements=%d\n", s.achievements);
     fprintf(f, "ra_user=%s\n", s.raUser.c_str());

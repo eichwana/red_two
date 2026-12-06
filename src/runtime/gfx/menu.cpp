@@ -395,6 +395,7 @@ struct ControlRow {
     const char* name;
     aurora::binding::ControlId control, second;  // second: the analog half of L/R
     int sign;                                    // stick directions: +1 / -1 (0: a button)
+    bool half = false;                           // a half press: the trigger's analog axis alone (issue #83)
 };
 
 std::vector<ControlRow> controlRows() {
@@ -408,6 +409,8 @@ std::vector<ControlRow> controlRows() {
         {"START", c.start, 0, 0},
         {"L TRIGGER", c.l, c.triggerL, 0},
         {"R TRIGGER", c.r, c.triggerR, 0},
+        {"L TRIGGER HALF", c.triggerL, 0, 0, true},
+        {"R TRIGGER HALF", c.triggerR, 0, 0, true},
         {"D-PAD UP", c.up, 0, 0},
         {"D-PAD DOWN", c.down, 0, 0},
         {"D-PAD LEFT", c.left, 0, 0},
@@ -453,6 +456,7 @@ std::string bindingText(const ControlRow& row) {
             const int s = bindingSign(b);
             if (s != 0 && s != row.sign) continue;
         }
+        if (row.half && !input::isHalfPress(b.scale)) continue;
         if (!out.empty()) out += " / ";
         out += aurora::binding::input_label(b.input, pad);
     }
@@ -464,7 +468,24 @@ void bindRow(const ControlRow& row, const aurora::binding::PhysicalInput& in) {
     using namespace aurora::binding;
     using Dir = PhysicalInput::GamepadAxis::Direction;
     const auto target = profileTarget();
-    if (row.sign == 0) {
+    // a trigger's half presses (bindings of its analog axis below the full scale)
+    auto halves = [&](ControlId control) {
+        auto list = aurora::pad::bindings_for_control(target, control);
+        std::erase_if(list, [&](const Binding& b) { return !input::isHalfPress(b.scale) || same_input(b.input, in); });
+        return list;
+    };
+    if (row.half) {
+        // the input leaves every other control (as rebind does), and the trigger's full presses stay
+        for (const auto other : aurora::pad::find_conflicts(target, row.control, in)) {
+            auto list = aurora::pad::bindings_for_control(target, other);
+            std::erase_if(list, [&](const Binding& b) { return same_input(b.input, in); });
+            aurora::pad::set_binding(target, other, std::move(list));
+        }
+        auto list = aurora::pad::bindings_for_control(target, row.control);
+        std::erase_if(list, [&](const Binding& b) { return input::isHalfPress(b.scale) || same_input(b.input, in); });
+        list.push_back(Binding{.input = in, .target = row.control, .scale = input::halfPressScale()});
+        aurora::pad::set_binding(target, row.control, std::move(list));
+    } else if (row.sign == 0) {
         // L / R on a controller's trigger: its click (the digital L / R) at the profile's trigger
         // threshold, as Aurora binds it by default - the binding's own 0.5 clicked at half travel
         // (issue #6; input.cpp setUpControllers mends older rebinds)
@@ -475,8 +496,16 @@ void bindRow(const ControlRow& row, const aurora::binding::PhysicalInput& in) {
             const aurora::pad::ProfileSettings s = prof ? prof->settings : aurora::pad::ProfileSettings{};
             b.threshold = row.control == aurora::pad::controls().l ? s.leftTriggerThreshold : s.rightTriggerThreshold;
         }
+        const auto keep = row.second ? halves(row.second) : std::vector<Binding>{};
         aurora::pad::rebind(target, row.control, b);
-        if (row.second) aurora::pad::rebind(target, row.second, in, aurora::pad::ConflictPolicy::Allow);
+        if (row.second) {
+            aurora::pad::rebind(target, row.second, in, aurora::pad::ConflictPolicy::Allow);
+            if (!keep.empty()) {  // (rebind leaves the trigger's axis this one input)
+                auto list = aurora::pad::bindings_for_control(target, row.second);
+                list.insert(list.end(), keep.begin(), keep.end());
+                aurora::pad::set_binding(target, row.second, std::move(list));
+            }
+        }
     } else {
         // keep the other direction's bindings (splitting a full axis into its other half)
         std::vector<Binding> list;
@@ -503,11 +532,15 @@ void bindRow(const ControlRow& row, const aurora::binding::PhysicalInput& in) {
 void clearRow(const ControlRow& row) {
     const auto target = profileTarget();
     std::vector<aurora::binding::Binding> keep;
-    if (row.sign != 0)
-        for (const auto& b : aurora::pad::bindings_for_control(target, row.control))
-            if (bindingSign(b) == -row.sign) keep.push_back(b);
+    for (const auto& b : aurora::pad::bindings_for_control(target, row.control))
+        if ((row.sign != 0 && bindingSign(b) == -row.sign) || (row.half && !input::isHalfPress(b.scale)))
+            keep.push_back(b);
     aurora::pad::set_binding(target, row.control, std::move(keep));
-    if (row.second) aurora::pad::set_binding(target, row.second, {});
+    if (row.second) {  // (the trigger's half presses stay)
+        auto halves = aurora::pad::bindings_for_control(target, row.second);
+        std::erase_if(halves, [](const aurora::binding::Binding& b) { return !input::isHalfPress(b.scale); });
+        aurora::pad::set_binding(target, row.second, std::move(halves));
+    }
     aurora::pad::save_profiles();
 }
 
@@ -2476,6 +2509,14 @@ void pageControls() {
                   "stick). On: LT / RT only throttle and brake, LB / RB give the clicks (as players set up in "
                   "Dolphin), and roll moves to the right stick click. Changes the controller's bindings below."))
         s_changed = true;
+    if (percentRow("Half press", settings::get().triggerHalf,
+                   "How far L TRIGGER HALF and R TRIGGER HALF (below) press the trigger, without its click: a gentle "
+                   "brake or a part throttle from a key or button, as Tatooine Training's brake lesson asks. On the "
+                   "keyboard they are 3 and 4.",
+                   settings::kTriggerHalfMin, settings::kTriggerHalfMax, 5)) {
+        s_changed = true;
+        input::rescaleHalfPresses();
+    }
     triggerMeter();
     // (only with a GameCube controller connected, or the setting on so it can be turned off)
     if (s_gcConnected || settings::get().gcMenuBBack) {
@@ -2553,14 +2594,37 @@ void pageControls() {
     heading("MOUSE AIMING");
     if (toggleRow("Mouse aiming", settings::get().mouseAim,
                   "In flight the mouse pointer is locked to the window and moving the mouse turns the craft, as far as "
-                  "the mouse moved (up to the craft's own limit); the left button fires, the right one the secondary "
-                  "weapon. Menus, the pause screen and cutscenes keep the pointer. Works beside a controller or the "
-                  "keyboard."))
+                  "the mouse moved (up to the craft's own limit); its buttons press what the rows below say (left "
+                  "fires, right the secondary weapon at first). Menus, the pause screen and cutscenes keep the "
+                  "pointer. Works beside a controller or the keyboard."))
         s_changed = true;
     if (gyroSpeedRow("Mouse speed", settings::get().mouseSpeed, "How far the craft turns for a movement of the mouse."))
         s_changed = true;
     if (toggleRow("Invert mouse Y", settings::get().mouseInvertY, "Off: moving the mouse up raises the nose. On: it lowers it."))
         s_changed = true;
+    {
+        // what each mouse button presses while the mouse aims (issue #81)
+        static const char* const kLabels[] = {"Left button", "Right button", "Middle button", "Back button", "Forward button"};
+        static_assert(std::size(kLabels) == std::size(settings::kMouseButtonNames));
+        constexpr int n = int(std::size(settings::kMouseTargets));
+        for (int b = 0; b < int(std::size(kLabels)); b++) {
+            std::string& v = settings::get().mouseButtons[b];
+            const bool sel = rowBegin(kLabels[b], "What the mouse button presses in flight while mouse aiming is on (the game's "
+                                                  "menus keep the mouse: left selects, right goes back). L / R press the "
+                                                  "trigger all the way, with its click; L / R HALF only part of the way, "
+                                                  "as far as Half press (TRIGGERS) says.");
+            int cur = 0;
+            for (int i = 0; i < n; i++)
+                if (v == settings::kMouseTargets[i].name) cur = i;
+            ImGui::PushID(kLabels[b]);
+            const int next = choiceStep(cur, n, selector("mousebutton", settings::kMouseTargets[cur].label, cur > 0, cur < n - 1, sel), sel);
+            ImGui::PopID();
+            if (next != cur) {
+                v = settings::kMouseTargets[next].name;
+                s_changed = true;
+            }
+        }
+    }
     heading("SAVE STATES");
     {
         settings::Settings& st = settings::get();
@@ -2975,19 +3039,40 @@ void bindSelfTest() {
     if (!on) return;
     static int k = 0;
     const auto rows = controlRows();
+    auto row = [&](const char* name) {
+        for (size_t i = 0; i < rows.size(); i++)
+            if (!strcmp(rows[i].name, name)) return int(i);
+        return 0;
+    };
+    const int stickUp = row("STICK UP"), stickDown = row("STICK DOWN"), lTrig = row("L TRIGGER"), lHalf = row("L TRIGGER HALF");
     auto show = [&](const char* when) {
-        logf("menu", "bind test %s: A = %s, STICK UP = %s, STICK DOWN = %s", when, bindingText(rows[0]).c_str(),
-             bindingText(rows[12]).c_str(), bindingText(rows[13]).c_str());
+        logf("menu", "bind test %s: A = %s, STICK UP = %s, STICK DOWN = %s, L TRIGGER = %s, L TRIGGER HALF = %s", when,
+             bindingText(rows[0]).c_str(), bindingText(rows[size_t(stickUp)]).c_str(), bindingText(rows[size_t(stickDown)]).c_str(),
+             bindingText(rows[size_t(lTrig)]).c_str(), bindingText(rows[size_t(lHalf)]).c_str());
+        std::string axis;
+        for (const auto& b : aurora::pad::bindings_for_control(profileTarget(), aurora::pad::controls().triggerL)) {
+            char t[64];
+            snprintf(t, sizeof t, "%s%s x%.3f", axis.empty() ? "" : ", ", aurora::binding::input_label(b.input, nullptr).c_str(), b.scale);
+            axis += t;
+        }
+        logf("menu", "bind test %s: the L trigger's analog axis: %s", when, axis.c_str());
     };
     switch (++k) {
     case 30: s_padDevice = false; show("before"); startCapture(0); break;
     case 40: pushKey(SDL_SCANCODE_K); break;
-    case 60: show("after A=K"); startCapture(12); break;
+    case 60: show("after A=K"); startCapture(stickUp); break;
     case 70: pushKey(SDL_SCANCODE_I); break;
     case 90: show("after STICK UP=I"); startCapture(1); break;
     case 100: pushKey(SDL_SCANCODE_ESCAPE); break;
     case 120: show("after Esc (B unchanged)"); logf("menu", "bind test: B = %s, menu open %d", bindingText(rows[1]).c_str(), s_open); break;
-    case 130:
+    case 130: startCapture(lHalf); break;  // (issue #83: half presses beside the full trigger)
+    case 140: pushKey(SDL_SCANCODE_5); break;
+    case 160: show("after L TRIGGER HALF=5"); startCapture(lTrig); break;
+    case 170: pushKey(SDL_SCANCODE_O); break;
+    case 190: show("after L TRIGGER=O (the half press stays)"); clearRow(rows[size_t(lTrig)]); break;
+    case 200: show("after L TRIGGER cleared (the half press stays)"); clearRow(rows[size_t(lHalf)]); break;
+    case 210: show("after L TRIGGER HALF cleared"); break;
+    case 220:
         aurora::pad::reset_to_defaults(profileTarget());
         aurora::pad::save_profiles();
         show("after reset");

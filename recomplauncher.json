@@ -915,6 +915,22 @@
       }
     },
     {
+      "id": "trigger_half",
+      "label": "Half press",
+      "group": "Controls",
+      "help": "Percent: how far L TRIGGER HALF / R TRIGGER HALF (keys 3 and 4) press a trigger, without its click - a gentle brake, as Tatooine Training asks.",
+      "slider": {
+        "key": "trigger_half",
+        "min": 10,
+        "max": 90,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "trigger_half": "50"
+      }
+    },
+    {
       "id": "gyro",
       "label": "Gyro aiming",
       "group": "Controls",
@@ -1013,7 +1029,7 @@
       "id": "mouse_aim",
       "label": "Mouse aiming",
       "group": "Controls",
-      "help": "In flight the mouse turns the craft (the pointer locked to the window); left button fires, right the secondary weapon.",
+      "help": "In flight the mouse turns the craft (the pointer locked to the window); left button fires, right the secondary weapon (the game's menu sets what each button presses).",
       "choices": [
         {
           "label": "Off",

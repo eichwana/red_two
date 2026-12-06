@@ -314,6 +314,14 @@ struct TriggerView {
     float clickAt[2];
 };
 int port1Triggers(TriggerView& v);
+// Half presses (issue #83): a key or button bound to a trigger's analog axis alone, at less than
+// the full scale, presses the trigger part of the way without the click. halfPressScale: the
+// binding scale that gives the game settings triggerHalf percent of the trigger's range;
+// rescaleHalfPresses: the half presses of the keyboard and the ports' controllers to that scale
+// (after the setting changed).
+float halfPressScale();
+bool isHalfPress(float bindingScale);
+void rescaleHalfPresses();
 // The game thread may call SDL's controller API while this is held. Not held: the input thread
 // is updating the controllers, maybe a device scan of seconds - use the previous state instead.
 class JoystickAccess {
