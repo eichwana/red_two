@@ -541,8 +541,9 @@ void sramInit() {
     s_sram[0x13] = 0x2C;  // flags: stereo
     s_sram[0x12] = 0;     // English (the game does not ask: its text is a constant per disc, hle_TextLoad)
     // The European disc: EuRGB60 on (ntd bit 6), as a PAL console set to 60 Hz. Its boot screen
-    // then offers 50 / 60 Hz (0x7FC03DE8: OSGetEuRgb60Mode, or B held at power-on); without it,
-    // it runs the PAL 50 Hz picture (a 498-line frame buffer) the port is not made for.
+    // then offers 50 / 60 Hz (0x7FC03DE8: OSGetEuRgb60Mode, or B held at power-on), which
+    // hle_GameFrameDelta answers Yes at once; without it, it runs the PAL 50 Hz picture (a
+    // 498-line frame buffer) the port is not made for.
     if (!strcmp(regionId(), "GSWP64")) s_sram[0x11] |= 0x40;
     u16 sum = 0, inv = 0;
     for (int i = 0; i < 4; i++) {
