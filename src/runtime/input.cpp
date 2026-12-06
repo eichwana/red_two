@@ -7,6 +7,9 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_joystick.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_timer.h>
+#include <aurora/aurora.h>
 #include <aurora/input.hpp>
 #include <aurora/pad.hpp>
 #include <dolphin/pad.h>
@@ -29,6 +32,17 @@
 
 namespace rt::input {
 
+// The half presses (issue #83, Tatooine Training: "You can slow your craft by gently squeezing the
+// left shoulder button" - a key pressed the whole trigger, brake and click, and the lesson never
+// counted it). A half press is a binding of a trigger's analog axis alone below the full scale;
+// curveTrigger (controllers, and port 1 with only the keyboard) spreads the analog value over the
+// game's range, so this scale gives the game triggerHalf percent of it whatever the device.
+// A trigger's analog travel as curveTrigger spreads it: up to kTrigRest reads 0, the click's
+// threshold (Aurora's, 95% of the travel) the game's full range
+constexpr float kTrigRest = 0.04f, kTrigClick = 31151.f / 32767.f;
+float halfPressScale() { return kTrigRest + (kTrigClick - kTrigRest) * float(settings::get().triggerHalf) / 100.f; }
+bool isHalfPress(float bindingScale) { return bindingScale > 0.f && bindingScale < 0.999f; }
+
 namespace {
 bool s_ready = false;
 
@@ -43,6 +57,9 @@ struct Press {
 constexpr u32 kStickUp = 1u << 16, kStickDown = 1u << 17, kStickLeft = 1u << 18, kStickRight = 1u << 19;
 constexpr u32 kTrigL = 1u << 20, kTrigR = 1u << 21;
 std::vector<Press> s_script;
+// KEY_<SDL key name> (e.g. KEY_3): that key pressed as SDL key events - the keyboard's bindings
+// then decide what the game gets (button = the scancode, value = down now)
+std::vector<Press> s_keyScript;
 u64 s_vblank = 0;
 
 void parseScript(const char* s) {
@@ -66,9 +83,31 @@ void parseScript(const char* s) {
             if (name == n.name) s_script.push_back({start, frames, n.bit});
         if (name.size() > 2 && (name[0] == 'L' || name[0] == 'R') && name[1] == 'T' && isdigit(u8(name[2])))
             s_script.push_back({start, frames, name[0] == 'L' ? kTrigL : kTrigR, u8(std::min(255, atoi(name.c_str() + 2)))});
+        if (name.size() > 4 && !name.compare(0, 4, "KEY_")) {
+            if (const SDL_Scancode sc = SDL_GetScancodeFromName(name.c_str() + 4); sc != SDL_SCANCODE_UNKNOWN)
+                s_keyScript.push_back({start, frames, u32(sc)});
+            else
+                logf("input", "script: no key named '%s'", name.c_str() + 4);
+        }
         while (*s == ',') s++;
     }
     logf("input", "%zu scripted presses", s_script.size());
+}
+
+// a profile's half presses to the setting's scale
+void rescaleHalfPresses(aurora::pad::ProfileTarget target) {
+    const auto& c = aurora::pad::controls();
+    const float scale = halfPressScale();
+    for (const auto control : {c.triggerL, c.triggerR}) {
+        auto list = aurora::pad::bindings_for_control(target, control);
+        bool changed = false;
+        for (auto& b : list)
+            if (isHalfPress(b.scale) && std::abs(b.scale - scale) > 1e-4f) {
+                b.scale = scale;
+                changed = true;
+            }
+        if (changed) aurora::pad::set_binding(target, control, std::move(list));
+    }
 }
 
 void defaultKeyboard() {
@@ -101,6 +140,8 @@ void defaultKeyboard() {
     key(c.triggerL, SDL_SCANCODE_1);
     key(c.r, SDL_SCANCODE_2);
     key(c.triggerR, SDL_SCANCODE_2);
+    key(c.triggerL, SDL_SCANCODE_3, halfPressScale());  // half presses (issue #83)
+    key(c.triggerR, SDL_SCANCODE_4, halfPressScale());
     key(c.start, SDL_SCANCODE_RETURN);
     key(c.up, SDL_SCANCODE_T);
     key(c.down, SDL_SCANCODE_G);
@@ -403,8 +444,11 @@ void setUpControllers() {  // JoystickAccess held
         const auto src = aurora::pad::port_controller(port);
         const auto target = aurora::pad::ProfileTarget::controller(src);
         const aurora::pad::Profile* prof = src ? aurora::pad::profile(target) : nullptr;
-        s_curveTriggers[port] = prof && prof->settings.emulateTriggers;
-        s_bumperClicks[port] = s_curveTriggers[port] && bumpers;
+        const bool emulated = prof && prof->settings.emulateTriggers;
+        // (port 1 without a controller: the keyboard's half presses spread the same way, issue #83;
+        // its full presses come with the click, which curveTrigger leaves alone)
+        s_curveTriggers[port] = emulated || (!src && port == 0);
+        s_bumperClicks[port] = emulated && bumpers;
         if (!src || std::find(s_done.begin(), s_done.end(), src) != s_done.end()) continue;
         s_done.push_back(src);
         aurora::pad::ProfileSettings s = prof ? prof->settings : aurora::pad::ProfileSettings{};
@@ -432,6 +476,7 @@ void setUpControllers() {  // JoystickAccess held
             rollOnBothBumpers(target, port);
             placeClicks(target, bumpers, port);
         }
+        rescaleHalfPresses(target);
     }
 }
 
@@ -444,9 +489,8 @@ void setUpControllers() {  // JoystickAccess held
 // whole travel when the clicks are on the bumpers (wholeTravel).
 void curveTrigger(u8& v, bool clicked, bool wholeTravel = false) {
     if (clicked) return;  // Aurora's full press with the click (180)
-    constexpr float kRest = 0.04f, kClick = 31151.f / 32767.f;  // Aurora's trigger threshold
-    const float t = float(v) / 255.f, full = wholeTravel ? 1.f : kClick;
-    v = t <= kRest ? 0 : u8(std::min(170l, std::lround(30.f + (t - kRest) / (full - kRest) * 140.f)));
+    const float t = float(v) / 255.f, full = wholeTravel ? 1.f : kTrigClick;
+    v = t <= kTrigRest ? 0 : u8(std::min(170l, std::lround(30.f + (t - kTrigRest) / (full - kTrigRest) * 140.f)));
 }
 
 // R2_TRIGGER_TEST=<seconds> (automated runs, with R2_BG_PADS=1): a virtual gamepad takes port 1
@@ -799,6 +843,14 @@ void curvePort(PADStatus& e, int i) {
 }
 }  // namespace
 
+void rescaleHalfPresses() {
+    if (!s_ready || !s_pads) return;
+    rescaleHalfPresses(aurora::pad::ProfileTarget::keyboard(0));
+    for (u32 port = 0; port < 4; port++)
+        if (const auto src = aurora::pad::port_controller(port)) rescaleHalfPresses(aurora::pad::ProfileTarget::controller(src));
+    aurora::pad::save_profiles();
+}
+
 int port1Triggers(TriggerView& v) {
     if (!s_ready || !s_pads) return 0;
     JoystickAccess joy;
@@ -889,6 +941,19 @@ void poll() {
             scripted |= p.button;
             if (p.button == kTrigL) trigL = std::max(trigL, p.value);
             if (p.button == kTrigR) trigR = std::max(trigR, p.value);
+        }
+    for (auto& k : s_keyScript)
+        if (const bool down = t >= k.start && t < k.start + k.frames; down != (k.value != 0)) {
+            k.value = down;
+            SDL_Event e{};
+            e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            e.key.timestamp = SDL_GetTicksNS();
+            e.key.windowID = aurora_get_window() ? SDL_GetWindowID(aurora_get_window()) : 0;
+            e.key.scancode = SDL_Scancode(k.button);
+            e.key.key = SDL_GetKeyFromScancode(e.key.scancode, SDL_KMOD_NONE, false);
+            e.key.down = down;
+            SDL_PushEvent(&e);
+            logf("input", "script: key %s %s", SDL_GetScancodeName(e.key.scancode), down ? "down" : "up");
         }
     static u32 scriptedWas = 0;  // (a scripted press starting is logged: latency tests, R2_AUDIO_LOG)
     if (scripted & ~scriptedWas) logf("input", "script: buttons %04X down", unsigned(scripted & ~scriptedWas));

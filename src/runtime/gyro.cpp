@@ -213,11 +213,42 @@ aurora::input::EventResult onEvent(const InputEvent& e, void*) {
 // In flight the pointer is relative (locked to the window, hidden) and the mouse's movement since
 // the last poll becomes a turn rate - degrees moved / time - that goes the gyro's way to the stick:
 // the craft turns about as far as the mouse moved (kMouseDegPerPx at 100%), up to its own limit.
-// Left button A (fire), right button B (secondary weapon). Menus, the pause screen and cutscenes
-// keep the pointer (and the mouse in the game's menus, gfx/menu.cpp).
+// The buttons press what settings mouseButtons say (issue #81; left A - fire -, right B - the
+// secondary weapon - by default). Menus, the pause screen and cutscenes keep the pointer (and
+// the mouse in the game's menus, gfx/menu.cpp).
 constexpr float kMouseDegPerPx = 0.12f;
 float s_mouseDx = 0.f, s_mouseDy = 0.f;  // pixels since the last poll
-bool s_mouseLeft = false, s_mouseRight = false;
+u32 s_mouseHeld = 0;  // bit per mouseButtons index (left, right, middle, back, forward)
+// SDL's button number -> mouseButtons' index (-1: none)
+int mouseButtonIndex(u8 sdlButton) {
+    switch (sdlButton) {
+    case SDL_BUTTON_LEFT: return 0;
+    case SDL_BUTTON_RIGHT: return 1;
+    case SDL_BUTTON_MIDDLE: return 2;
+    case SDL_BUTTON_X1: return 3;
+    case SDL_BUTTON_X2: return 4;
+    default: return -1;
+    }
+}
+// a held mouse button's GameCube control into the pad state
+void applyMouseButton(PADStatus& st, const std::string& t) {
+    static const struct {
+        const char* name;
+        u16 bit;
+    } kButtons[] = {{"a", PAD_BUTTON_A},          {"b", PAD_BUTTON_B},       {"x", PAD_BUTTON_X},
+                    {"y", PAD_BUTTON_Y},          {"z", PAD_TRIGGER_Z},      {"start", PAD_BUTTON_START},
+                    {"up", PAD_BUTTON_UP},        {"down", PAD_BUTTON_DOWN}, {"left", PAD_BUTTON_LEFT},
+                    {"right", PAD_BUTTON_RIGHT}};
+    for (const auto& b : kButtons)
+        if (t == b.name) st.button |= b.bit;
+    // L / R: the click with the trigger all the way (as Aurora reads a digital L / R); the half
+    // presses: settings triggerHalf percent of the game's range (PADClamp: 30 .. 170), no click
+    const u8 half = u8(std::lround(30.f + 140.f * float(settings::get().triggerHalf) / 100.f));
+    if (t == "l") st.button |= PAD_TRIGGER_L, st.triggerLeft = std::max<u8>(st.triggerLeft, 180);
+    if (t == "r") st.button |= PAD_TRIGGER_R, st.triggerRight = std::max<u8>(st.triggerRight, 180);
+    if (t == "lhalf") st.triggerLeft = std::max(st.triggerLeft, half);
+    if (t == "rhalf") st.triggerRight = std::max(st.triggerRight, half);
+}
 float s_mousePrev[2] = {};  // the previous poll's rates (two polls are averaged: bursty deltas)
 u64 s_mousePollNs = 0;
 
@@ -227,7 +258,7 @@ aurora::input::EventResult onMouseEvent(const InputEvent& e, void*) {
     const auto* p = e.payload.get_if<InputEvent::PointerChanged>();
     if (!p || e.source.kind != aurora::input::InputSource::Kind::Mouse) return aurora::input::EventResult::Pass;
     if (!mouseAimActive()) {
-        s_mouseLeft = s_mouseRight = false;
+        s_mouseHeld = 0;
         return aurora::input::EventResult::Pass;
     }
     switch (p->phase) {
@@ -237,11 +268,13 @@ aurora::input::EventResult onMouseEvent(const InputEvent& e, void*) {
         break;
     case InputEvent::PointerChanged::Phase::Down:
     case InputEvent::PointerChanged::Phase::Up:
-        if (p->button == SDL_BUTTON_LEFT) s_mouseLeft = p->phase == InputEvent::PointerChanged::Phase::Down;
-        if (p->button == SDL_BUTTON_RIGHT) s_mouseRight = p->phase == InputEvent::PointerChanged::Phase::Down;
+        if (const int i = mouseButtonIndex(p->button); i >= 0) {
+            if (p->phase == InputEvent::PointerChanged::Phase::Down) s_mouseHeld |= 1u << i;
+            else s_mouseHeld &= ~(1u << i);
+        }
         break;
     default:
-        s_mouseLeft = s_mouseRight = false;
+        s_mouseHeld = 0;
         break;
     }
     return aurora::input::EventResult::Consume;  // (the game's menus do not see it meanwhile)
@@ -270,9 +303,11 @@ bool mouseRate(float& turn, float& pitch) {
 
 // R2_MOUSE_AIM_TEST=<seconds> (automated runs): from then on, in flight, mouse motion of 6 px per
 // poll to the right for 2 s, then 6 px up for 2 s (pushed as SDL events, as a mouse in relative
-// mode gives them), the left button held meanwhile; R2_GYRO_LOG shows the stick it becomes
+// mode gives them), the left button held meanwhile (R2_MOUSE_AIM_BUTTON=<SDL button number>: that
+// one; 4 / 5 the back / forward buttons); R2_GYRO_LOG shows the stick and the pad it becomes
 void mouseAimTest() {
     static const double start = getenv("R2_MOUSE_AIM_TEST") ? atof(getenv("R2_MOUSE_AIM_TEST")) : -1.0;
+    static const u8 button = getenv("R2_MOUSE_AIM_BUTTON") ? u8(atoi(getenv("R2_MOUSE_AIM_BUTTON"))) : u8(SDL_BUTTON_LEFT);
     if (start < 0) return;
     static const u64 t0 = SDL_GetTicksNS();
     const double t = double(SDL_GetTicksNS() - t0) * 1e-9 - start;
@@ -285,7 +320,7 @@ void mouseAimTest() {
         phase = now;
         logf("gyro", "mouse aim test: %s", now == 0 ? "right" : now == 1 ? "up" : now == 2 ? "still" : "done");
         e.type = now < 2 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-        e.button.button = SDL_BUTTON_LEFT;
+        e.button.button = button;
         e.button.down = now < 2;
         e.button.windowID = win ? SDL_GetWindowID(win) : 0;
         SDL_PushEvent(&e);
@@ -650,10 +685,9 @@ void applyGyro(PADStatus& st, bool joy) {
     mouseAimTest();
     float mTurn = 0.f, mPitch = 0.f;
     const bool mouse = mouseRate(mTurn, mPitch) && st.err == PAD_ERR_NONE;
-    if (mouse) {  // the mouse's buttons in flight: left fires, right the secondary weapon
-        if (s_mouseLeft) st.button |= PAD_BUTTON_A;
-        if (s_mouseRight) st.button |= PAD_BUTTON_B;
-    }
+    if (mouse)  // the mouse's buttons in flight (settings mouseButtons)
+        for (int i = 0; i < int(std::size(settings::kMouseButtonNames)); i++)
+            if (s_mouseHeld >> i & 1) applyMouseButton(st, s.mouseButtons[i]);
     const bool active = ((on || test) && s_flight && st.err == PAD_ERR_NONE) || mouse;
     if (!active) {
         s_carry[0] = s_carry[1] = 0.f;
@@ -672,8 +706,9 @@ void applyGyro(PADStatus& st, bool joy) {
                         (s.gyroInvertY ? pitch : -pitch) * float(s.gyroSpeedY) / 100.f / kCraftRateY - mPitch / kCraftRateY};
     if (mouse && log && (mTurn != 0.f || mPitch != 0.f)) {
         static u32 s_mouseLogs = 0;
-        if (s_mouseLogs++ % 15 == 0) logf("gyro", "mouse %.1f right %.1f up deg/s, buttons %s%s", mTurn, mPitch,
-                                         s_mouseLeft ? "L" : "-", s_mouseRight ? "R" : "-");
+        if (s_mouseLogs++ % 15 == 0)
+            logf("gyro", "mouse %.1f right %.1f up deg/s, buttons %02X, pad buttons %04X triggers %u %u", mTurn, mPitch,
+                 s_mouseHeld, st.button, st.triggerLeft, st.triggerRight);
     }
     int phys[2] = {st.stickX, st.stickY};
     clampStick(phys[0], phys[1]);

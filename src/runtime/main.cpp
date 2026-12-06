@@ -621,8 +621,7 @@ static void loadFst() {
 // The level resources of Rogue2/lvlPackNN.dat (their .dir: a header line, then "resname offset
 // length attrib depth" per row; depth 0 rows lNN hold a whole level, its pieces lNN/... follow).
 // Test runs (R2_DVD_LOG): boot reads l22 (the front end), SELECT CRAFT one of l18-l21 (the
-// hangars), then the mission's: l01 Death Star Attack, l03 Battle of Hoth, l04 Prisons of the
-// Maw, l11 Death Star Escape (discord.cpp missionName).
+// hangars), then the mission's (discord.cpp missionName names them).
 struct LevelRes {
     u64 begin, end;  // on the disc
     int level;
@@ -670,7 +669,7 @@ void discSetLevel(int level) {
     if (!*what) {
         if (level == 22) what = "the front end: title and menus";
         else if (level >= 18 && level <= 21) what = "a hangar: SELECT CRAFT";
-        else if (level >= 1 && level <= 17) what = "a mission";
+        else if (level >= 0 && level <= 17) what = "a mission";
         else what = "not seen in a test yet";
     }
     logf("level", "level l%02d (%s)", level, what);

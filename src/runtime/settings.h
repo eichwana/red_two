@@ -143,6 +143,10 @@ struct Settings {
     // The triggers' clicks (full boost / full brake) on LB / RB, the triggers analog only, Z from
     // RB to the right stick click (input.cpp placeClicks: the controllers' bindings)
     bool bumperClicks = false;
+    // The half-press bindings (Controls > L / R TRIGGER HALF, issue #83: Tatooine Training's brake
+    // lesson wants the trigger squeezed gently, which a key could not): percent of the trigger's
+    // analog range up to the click that they give the game (kTriggerHalfMin-kTriggerHalfMax)
+    int triggerHalf = 50;
     bool invertY = false;  // in flight: stick up climbs (issue #59)
     // A GameCube controller in Red Two's menus: B (its left face button) goes back and X (the right
     // one) clears, as GameCube menus do; off, they work by position like other controllers' B / X
@@ -164,6 +168,9 @@ struct Settings {
     bool mouseAim = false;
     int mouseSpeed = 100;      // percent (kGyroSpeedMin-kGyroSpeedMax)
     bool mouseInvertY = false;  // off: mouse up = nose up
+    // What the mouse's buttons press while mouse aiming steers (issue #81), by kMouseButtonNames:
+    // a GameCube control's name from kMouseTargets ("" none)
+    std::string mouseButtons[5] = {"a", "b", "", "", ""};
     // save states (savestate.cpp): the slot the hotkeys use, and the hotkeys (hotkeys.cpp), each a
     // combination held together: controller buttons by SDL name, keys by SDL key name, " + "
     // between them; empty = none
@@ -192,6 +199,20 @@ const char* speakersName(Speakers s);  // as settings.ini writes it
 const char* gameLanguageName(GameLanguage l);  // as settings.ini writes it
 const char* stickCurveName(StickCurve c);  // as settings.ini writes it
 inline constexpr int kGyroSpeedMin = 10, kGyroSpeedMax = 400;
+inline constexpr int kTriggerHalfMin = 10, kTriggerHalfMax = 90;
+// the mouse buttons settings.ini names (mouse_<name>), in mouseButtons' order: SDL's left, right,
+// middle, X1 (back) and X2 (forward)
+inline constexpr const char* kMouseButtonNames[5] = {"left", "right", "middle", "back", "forward"};
+// what a mouse button can press, by its name in settings.ini, and its label in the menu ("" none)
+struct MouseTarget {
+    const char* name;
+    const char* label;
+};
+inline constexpr MouseTarget kMouseTargets[] = {
+    {"", "NOTHING"},   {"a", "A"},         {"b", "B"},           {"x", "X"},           {"y", "Y"},
+    {"z", "Z"},        {"l", "L"},         {"r", "R"},           {"lhalf", "L HALF"},  {"rhalf", "R HALF"},
+    {"start", "START"}, {"up", "D-PAD UP"}, {"down", "D-PAD DOWN"}, {"left", "D-PAD LEFT"}, {"right", "D-PAD RIGHT"},
+};
 float resolutionScale(Resolution r);  // Aurora frame buffer scale; 0 = the window's own size
 float aspectValue(Aspect a);          // width / height (4:3 = the game's own); -1 = the window's
 inline constexpr int kFpsChoices[] = {60, 90, 120, 144};
