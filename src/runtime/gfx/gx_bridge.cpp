@@ -2037,6 +2037,18 @@ bool init(int argc, char** argv, std::string& disc, const std::string& discNote)
         cfg.userPath = cacheDir.c_str();  // controller/keyboard bindings (input.json) too
     }
     cfg.desiredBackend = BACKEND_AUTO;
+    // R2_BACKEND=vulkan|d3d12|d3d11|metal|opengl|opengles: another graphics API than the platform's
+    // first choice (tests: Linux players draw through Vulkan, Windows defaults to D3D12)
+    if (const char* b = getenv("R2_BACKEND")) {
+        static const struct {
+            const char* name;
+            AuroraBackend backend;
+        } kBackends[] = {{"vulkan", BACKEND_VULKAN}, {"d3d12", BACKEND_D3D12}, {"d3d11", BACKEND_D3D11},
+                         {"metal", BACKEND_METAL},   {"opengl", BACKEND_OPENGL}, {"opengles", BACKEND_OPENGLES}};
+        for (const auto& k : kBackends)
+            if (!strcmp(b, k.name)) cfg.desiredBackend = k.backend;
+        logf("gfx", "R2_BACKEND=%s: %s", b, cfg.desiredBackend == BACKEND_AUTO ? "unknown, the platform's choice" : "asked for");
+    }
     cfg.msaa = settings::get().msaa >= 4 ? 4 : 1;  // (WebGPU: 1 or 4 samples)
     cfg.vsync = settings::get().vsync;  // (the game paces itself on its emulated retrace either way)
     s_testClear = envFlag("R2_GFX_TEST");
